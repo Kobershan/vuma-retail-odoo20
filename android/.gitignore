@@ -1,0 +1,13 @@
+# Gradle / Android Studio
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing material — never commit release keys
+keystore/
+keystore.properties

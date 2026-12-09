@@ -1,0 +1,1 @@
+{"ok": true, "api_version": 1, "db": "vuma_retail", "user": {"id": 2, "name": "Administrator", "login": "admin", "email": ""}, "company": {"id": 466, "name": "Trade Rite", "currency": {"id": 38, "name": "ZAR", "symbol": "R", "position": "before", "decimal_places": 2}}, "web_base": "https://102-68-97-93.sslip.io"}

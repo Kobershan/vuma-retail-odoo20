@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="vuma_navy">#0F1E2B</color>
+    <color name="vuma_navy_light">#1B3040</color>
+    <color name="vuma_yellow">#FFDD00</color>
+    <color name="vuma_surface">#F5F6F2</color>
+    <color name="vuma_green">#1F7A54</color>
+    <color name="white">#FFFFFF</color>
+</resources>

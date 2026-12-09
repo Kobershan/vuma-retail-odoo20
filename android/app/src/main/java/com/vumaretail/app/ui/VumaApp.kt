@@ -1,0 +1,421 @@
+package com.vumaretail.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.vumaretail.app.R
+import com.vumaretail.app.data.SyncStatus
+import com.vumaretail.app.data.api.SessionInfo
+import com.vumaretail.app.ui.components.NavigationBadge
+import com.vumaretail.app.ui.theme.VumaYellow
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
+object Routes {
+    const val Dashboard = "dashboard"
+    const val Catalogue = "catalogue"
+    const val Customers = "customers"
+    const val Cart = "cart"
+    const val Orders = "orders"
+    const val Settings = "settings"
+    const val Web = "web"
+    const val Product = "product"
+    const val Customer = "customer"
+    fun product(id: Long) = "product/$id"
+    fun customer(id: Long) = "customer/$id"
+}
+
+private data class Destination(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val compact: Boolean = true,
+)
+
+private val destinations = listOf(
+    Destination(Routes.Dashboard, "Home", Icons.Default.Dashboard),
+    Destination(Routes.Catalogue, "Catalogue", Icons.Default.Storefront),
+    Destination(Routes.Customers, "Customers", Icons.Default.People),
+    Destination(Routes.Cart, "Cart", Icons.Default.ShoppingCart),
+    Destination(Routes.Orders, "Orders", Icons.AutoMirrored.Filled.List),
+    Destination(Routes.Settings, "Settings", Icons.Default.Settings, compact = false),
+    Destination(Routes.Web, "Web app", Icons.Default.Language, compact = false),
+)
+
+private fun isDestination(route: String?, destination: Destination): Boolean =
+    route != null && (route == destination.route || route.startsWith("${destination.route}/"))
+
+@Composable
+fun VumaApp(vm: AppViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
+    val session by vm.session.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(vm) {
+        vm.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    if (!session.loggedIn) {
+        LoginScreen(vm)
+    } else {
+        AppShell(
+            vm = vm,
+            session = session,
+            snackbarHostState = snackbarHostState,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppShell(
+    vm: AppViewModel,
+    session: SessionInfo,
+    snackbarHostState: SnackbarHostState,
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val route = backStackEntry?.destination?.route ?: Routes.Dashboard
+    val cartCount by vm.cartLines.collectAsStateWithLifecycle()
+    val pendingOrders by vm.pendingOrderCount.collectAsStateWithLifecycle()
+    val syncStatus by vm.syncStatus.collectAsStateWithLifecycle()
+    val title = titleFor(route)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val expanded = this.maxWidth >= 840.dp
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(VumaYellow),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "V",
+                                    fontWeight = FontWeight.Black,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                    actions = {
+                        SyncActionButton(
+                            status = syncStatus,
+                            onClick = { vm.syncNow() },
+                        )
+                        IconButton(onClick = { navController.navigate(Routes.Web) }) {
+                            Icon(Icons.Default.Language, contentDescription = "Web app")
+                        }
+                        IconButton(onClick = { navController.navigate(Routes.Settings) }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                if (!expanded) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        destinations.filter { it.compact }.forEach { destination ->
+                            val badgeCount = when (destination.route) {
+                                Routes.Cart -> cartCount.size
+                                Routes.Orders -> pendingOrders
+                                else -> 0
+                            }
+                            NavigationBarItem(
+                                selected = isDestination(route, destination),
+                                onClick = {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(Routes.Dashboard) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    NavigationBadge(badgeCount) {
+                                        Icon(destination.icon, contentDescription = destination.label)
+                                    }
+                                },
+                                label = { Text(destination.label) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            if (expanded) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                ) {
+                    AppNavigationRail(
+                        route = route,
+                        cartCount = cartCount.size,
+                        pendingOrders = pendingOrders,
+                        onNavigate = { destination ->
+                            navController.navigate(destination) {
+                                popUpTo(Routes.Dashboard) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(1.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    AppNavHost(
+                        navController = navController,
+                        vm = vm,
+                        session = session,
+                        expanded = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
+            } else {
+                AppNavHost(
+                    navController = navController,
+                    vm = vm,
+                    session = session,
+                    expanded = false,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppNavigationRail(
+    route: String,
+    cartCount: Int,
+    pendingOrders: Int,
+    onNavigate: (String) -> Unit,
+) {
+    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+        Spacer(Modifier.height(12.dp))
+        destinations.forEach { destination ->
+            val badgeCount = when (destination.route) {
+                Routes.Cart -> cartCount
+                Routes.Orders -> pendingOrders
+                else -> 0
+            }
+            NavigationRailItem(
+                selected = isDestination(route, destination),
+                onClick = { onNavigate(destination.route) },
+                icon = {
+                    NavigationBadge(badgeCount) {
+                        Icon(destination.icon, contentDescription = destination.label)
+                    }
+                },
+                label = { Text(destination.label) },
+                alwaysShowLabel = true,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun AppNavHost(
+    navController: NavHostController,
+    vm: AppViewModel,
+    session: SessionInfo,
+    expanded: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.Dashboard,
+        modifier = modifier,
+    ) {
+        composable(Routes.Dashboard) {
+            DashboardScreen(
+                vm = vm,
+                session = session,
+                expanded = expanded,
+                onNavigate = { navController.navigate(it) },
+            )
+        }
+        composable(Routes.Catalogue) {
+            CatalogueScreen(
+                vm = vm,
+                session = session,
+                expanded = expanded,
+                onOpenProduct = { id -> navController.navigate(Routes.product(id)) },
+            )
+        }
+        composable(
+            route = "${Routes.Product}/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            val id = entry.arguments?.getLong("id") ?: return@composable
+            ProductDetailScreen(
+                vm = vm,
+                session = session,
+                productId = id,
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Routes.Customers) {
+            CustomersScreen(
+                vm = vm,
+                expanded = expanded,
+                onOpenCustomer = { id -> navController.navigate(Routes.customer(id)) },
+            )
+        }
+        composable(
+            route = "${Routes.Customer}/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            val id = entry.arguments?.getLong("id") ?: return@composable
+            CustomerDetailScreen(
+                vm = vm,
+                session = session,
+                customerId = id,
+                onBack = { navController.popBackStack() },
+                onStartOrder = {
+                    vm.selectCustomer(id)
+                    navController.navigate(Routes.Catalogue) {
+                        popUpTo(Routes.Dashboard)
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+        composable(Routes.Cart) {
+            CartScreen(
+                vm = vm,
+                session = session,
+                onOrderQueued = {
+                    navController.navigate(Routes.Orders) {
+                        popUpTo(Routes.Cart) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onBrowseCatalogue = {
+                    navController.navigate(Routes.Catalogue) {
+                        popUpTo(Routes.Cart) { inclusive = true }
+                    }
+                },
+            )
+        }
+        composable(Routes.Orders) {
+            OrdersScreen(vm = vm)
+        }
+        composable(Routes.Settings) {
+            SettingsScreen(vm = vm, session = session)
+        }
+        composable(Routes.Web) {
+            WebScreen(vm = vm, session = session)
+        }
+    }
+}
+
+@Composable
+private fun SyncActionButton(status: SyncStatus, onClick: () -> Unit) {
+    if (status is SyncStatus.Running) {
+        CircularProgressIndicator(
+            modifier = Modifier
+                .padding(horizontal = 14.dp)
+                .size(22.dp),
+            strokeWidth = 2.dp,
+        )
+    } else {
+        IconButton(onClick = onClick) {
+            Icon(Icons.Default.Sync, contentDescription = "Sync now")
+        }
+    }
+}
+
+private fun titleFor(route: String): String = when {
+    route.startsWith(Routes.Product) -> "Product"
+    route.startsWith(Routes.Customer) -> "Customer"
+    else -> destinations.firstOrNull { isDestination(route, it) }?.label ?: "Vuma Retail"
+}
