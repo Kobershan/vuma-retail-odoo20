@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base Theme.Vuma plus windowLightNavigationBar (API 27+). Styles do not
+         merge across qualifiers, so every item from values/themes.xml is
+         repeated here; values-v31 extends it further for splash screen. -->
+    <style name="Theme.Vuma" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/vuma_surface</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@color/vuma_surface</item>
+    </style>
+</resources>

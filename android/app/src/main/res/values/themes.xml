@@ -6,7 +6,7 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@color/vuma_surface</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <!-- windowLightNavigationBar is API 27+; it lives in values-v27/themes.xml -->
         <item name="android:windowBackground">@color/vuma_surface</item>
     </style>
 </resources>

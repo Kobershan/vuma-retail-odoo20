@@ -64,6 +64,7 @@ fun DashboardScreen(
     val attention by vm.attentionCustomers.collectAsStateWithLifecycle()
     val syncStatus by vm.syncStatus.collectAsStateWithLifecycle()
     val selectedCompany by vm.selectedCompany.collectAsStateWithLifecycle()
+    val cartLineCount by vm.cartLines.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -117,7 +118,7 @@ fun DashboardScreen(
             )
             StatTile(
                 label = "Cart lines",
-                value = vm.cartLines.value.size.toString(),
+                value = cartLineCount.size.toString(),
                 icon = Icons.Default.ShoppingCart,
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.width(170.dp),
