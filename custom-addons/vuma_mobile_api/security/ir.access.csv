@@ -1,0 +1,6 @@
+id,name,model_id:id,group_id:id,operation,domain
+access_vuma_mobile_order_sales,Vuma mobile order sales,model_vuma_mobile_order,sales_team.group_sale_salesman,cru,
+access_vuma_mobile_order_manager,Vuma mobile order manager,model_vuma_mobile_order,sales_team.group_sale_manager,crud,
+access_vuma_mobile_order_ops,Vuma mobile order operations,model_vuma_mobile_order,vuma_retail_ops.group_vuma_ops_manager,crud,
+access_vuma_mobile_order_owner,Vuma mobile order owner,model_vuma_mobile_order,vuma_retail_ops.group_vuma_owner,crud,
+access_vuma_mobile_order_admin,Vuma mobile order admin,model_vuma_mobile_order,base.group_system,crud,
