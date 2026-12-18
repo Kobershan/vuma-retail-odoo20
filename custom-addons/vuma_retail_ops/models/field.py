@@ -234,7 +234,7 @@ class VumaFieldAction(models.Model):
             if not available:
                 raise UserError(_(
                     'The journal %s has no inbound payment method. '
-                    'Configure one in Odoo before recording payments.'
+                    'Configure one in Vuma before recording payments.'
                 ) % journal.display_name)
             method_line = available[:1].id
         amount = float(payload.get('amount') or 0.0)

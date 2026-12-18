@@ -1,6 +1,6 @@
 {
     "name": "Vuma Retail Operations",
-    "version": "2.4.0",
+    "version": "2.4.1",
     "category": "Sales/Retail",
     "summary": "Complete retail operations layer: procurement control, stock counts, "
                "POD and trips, debtor management, creditor claims and rebates, "

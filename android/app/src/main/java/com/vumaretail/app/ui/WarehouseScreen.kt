@@ -78,6 +78,7 @@ import com.vumaretail.app.data.StockCountsResponse
 import com.vumaretail.app.data.WarehouseBootstrapResponse
 import com.vumaretail.app.data.api.ApiResult
 import com.vumaretail.app.data.api.SessionInfo
+import com.vumaretail.app.ui.components.formatQuantity
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -692,10 +693,68 @@ private fun StockTakeDialog(
     onDone: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val qtys = remember { mutableStateListOf<Double>().also { l -> count.lines.forEach { l.add(it.countedQty) } } }
+    val qtys = remember {
+        mutableStateListOf<String>().also { list ->
+            count.lines.forEach { list.add(formatQuantity(it.countedQty)) }
+        }
+    }
+    val counted = remember {
+        mutableStateListOf<Boolean>().also { list ->
+            count.lines.forEach { list.add(it.isCounted) }
+        }
+    }
+    val reasons = remember {
+        mutableStateListOf<String>().also { list ->
+            count.lines.forEach { list.add(it.reason) }
+        }
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val editable = count.state in listOf("draft", "counting")
+    val reasonOptions = listOf(
+        "shrinkage" to "Shrinkage",
+        "damage" to "Damage",
+        "expiry" to "Expiry",
+        "sample" to "Sample",
+        "error" to "Count error",
+        "other" to "Other",
+    )
+    fun qtyAt(index: Int): Double =
+        qtys[index].replace(',', '.').toDoubleOrNull() ?: 0.0
+
+    fun updateLines(submit: Boolean) {
+        busy = true
+        error = ""
+        scope.launch {
+            val outcome = vm.api.updateStockCount(
+                session.apiBase, count.id,
+                StockCountUpdateRequest(
+                    lines = count.lines.mapIndexed { index, line ->
+                        val differs = kotlin.math.abs(
+                            qtyAt(index) - line.systemQty,
+                        ) > 0.0001
+                        StockCountLineUpdate(
+                            lineId = line.id,
+                            countedQty = qtyAt(index),
+                            isCounted = counted[index],
+                            reason = reasons[index].takeIf {
+                                it.isNotBlank() && counted[index] && differs
+                            },
+                        )
+                    },
+                    submit = submit,
+                ),
+            )
+            busy = false
+            when (outcome) {
+                is ApiResult.Success -> if (outcome.value.ok) onDone()
+                    else error = outcome.value.error
+                        ?: "Could not save count."
+                is ApiResult.Failure -> error = outcome.message
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Stock Take · ${count.name}") },
@@ -704,21 +763,66 @@ private fun StockTakeDialog(
                 modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text(
+                    text = "${count.state.replaceFirstChar { it.uppercase() }} · ${count.warehouse} ${count.location}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 count.lines.forEachIndexed { index, line ->
+                    val countedQty = qtyAt(index)
+                    val differs = kotlin.math.abs(countedQty - line.systemQty) > 0.0001
                     Column {
                         Text(line.product, fontWeight = FontWeight.SemiBold)
-                        Text("System ${line.systemQty} ${line.uom} · ${line.location}")
+                        Text("System ${formatQuantity(line.systemQty)} ${line.uom} · ${line.location}")
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
-                                value = qtys[index].toString(),
-                                onValueChange = { qtys[index] = it.toDoubleOrNull() ?: 0.0 },
+                                value = qtys[index],
+                                onValueChange = { raw ->
+                                    val normalized = raw.replace(',', '.')
+                                    if (normalized.isBlank() || normalized.toDoubleOrNull() != null) {
+                                        qtys[index] = normalized
+                                        if (normalized.toDoubleOrNull() != null) {
+                                            counted[index] = true
+                                        }
+                                    }
+                                },
                                 label = { Text("Counted qty") },
                                 singleLine = true,
                                 enabled = editable,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.width(160.dp),
                             )
-                            Text(if (line.isCounted) "  Counted" else "  Not counted")
+                            Checkbox(
+                                checked = counted[index],
+                                onCheckedChange = { counted[index] = it },
+                                enabled = editable,
+                            )
+                            Text("Counted")
+                        }
+                        if (editable && counted[index] && differs) {
+                            Text(
+                                text = "Variance ${formatQuantity(countedQty - line.systemQty)} ${line.uom} · choose a reason",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                reasonOptions.forEach { (key, label) ->
+                                    FilterChip(
+                                        selected = reasons[index] == key,
+                                        onClick = { reasons[index] = key },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+                        } else if (counted[index] && line.difference != 0.0) {
+                            Text(
+                                text = "Counted ${formatQuantity(line.countedQty)} · variance ${formatQuantity(line.difference)} ${line.uom}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -727,45 +831,36 @@ private fun StockTakeDialog(
         },
         confirmButton = {
             Row {
-                TextButton(enabled = !busy && editable, onClick = {
-                    busy = true
-                    scope.launch {
-                        val outcome = vm.api.updateStockCount(
-                            session.apiBase, count.id,
-                            StockCountUpdateRequest(
-                                lines = count.lines.mapIndexed { index, line ->
-                                    StockCountLineUpdate(line.id, qtys[index], true)
-                                },
-                            ),
-                        )
-                        busy = false
-                        when (outcome) {
-                            is ApiResult.Success -> if (outcome.value.ok) onDone()
-                                else error = outcome.value.error ?: "Could not save count."
-                            is ApiResult.Failure -> error = outcome.message
-                        }
-                    }
-                }) { Text("Save") }
-                Button(enabled = !busy && editable, onClick = {
-                    busy = true
-                    scope.launch {
-                        val outcome = vm.api.updateStockCount(
-                            session.apiBase, count.id,
-                            StockCountUpdateRequest(
-                                lines = count.lines.mapIndexed { index, line ->
-                                    StockCountLineUpdate(line.id, qtys[index], true)
-                                },
-                                submit = true,
-                            ),
-                        )
-                        busy = false
-                        when (outcome) {
-                            is ApiResult.Success -> if (outcome.value.ok) onDone()
-                                else error = outcome.value.error ?: "Submit all lines first."
-                            is ApiResult.Failure -> error = outcome.message
-                        }
-                    }
-                }) { Text("Submit") }
+                if (editable) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = { updateLines(submit = false) },
+                    ) { Text("Save") }
+                    Button(
+                        enabled = !busy,
+                        onClick = { updateLines(submit = true) },
+                    ) { Text("Submit") }
+                }
+                if (count.state == "pending") {
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            error = ""
+                            scope.launch {
+                                when (val outcome = vm.api.approveStockCount(
+                                    session.apiBase, count.id,
+                                )) {
+                                    is ApiResult.Success -> if (outcome.value.ok) onDone()
+                                        else error = outcome.value.error
+                                            ?: "Could not approve stock take."
+                                    is ApiResult.Failure -> error = outcome.message
+                                }
+                                busy = false
+                            }
+                        },
+                    ) { Text("Approve & adjust") }
+                }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },

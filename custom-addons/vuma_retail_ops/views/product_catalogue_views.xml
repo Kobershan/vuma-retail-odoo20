@@ -606,7 +606,7 @@
                         Each supplier can have its own stock code and
                         description for this item. Select the suppliers above
                         to create one RFQ per supplier, carrying the correct
-                        code. Odoo still uses the sequence and minimum
+                        code. Vuma still uses the sequence and minimum
                         quantity to choose the supplier price.
                     </div>
                     <field name="seller_ids"

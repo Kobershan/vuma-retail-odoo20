@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "Vuma Warehouse Operations",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "category": "Inventory/Warehouse",
     "summary": "Receiving damage evidence, supplier returns, credit/refund "
                "requests, warehouse office screens and mobile API.",

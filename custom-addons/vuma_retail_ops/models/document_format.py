@@ -549,7 +549,7 @@ class VumaDocumentBlock(models.Model):
          ('reference', 'Document number')],
         string='Code Contains', default='link',
         help="What the Barcode and QR sections carry. A link opens the "
-             "document in Odoo when scanned; the document number is shorter "
+             "document in Vuma when scanned; the document number is shorter "
              "and easier for a wand scanner to read.")
     visible = fields.Boolean(default=True)
 

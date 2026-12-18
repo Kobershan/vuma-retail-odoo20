@@ -1,6 +1,6 @@
 {
     "name": "Vuma Store Dashboard",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "category": "Sales/Retail",
     "summary": "Bagisto-style store dashboard: overall and today's details, "
                "total sales bar chart, top products, top customers and stock threshold.",

@@ -452,6 +452,7 @@ class VumaWarehouseApi(http.Controller):
                 "counted_qty": line.counted_qty,
                 "difference": line.difference,
                 "is_counted": line.is_counted,
+                "reason": line.reason or "",
                 "uom": line.uom_id.name,
             } for line in count.line_ids]
         return data
@@ -534,3 +535,195 @@ class VumaWarehouseApi(http.Controller):
             request.env.cr.rollback()
             return _json({"ok": False, "error": str(exc)}, 400)
         return _json({"ok": True, "count": self._count_payload(count, with_lines=True)})
+
+    @http.route("/vuma/mobile/warehouse/stockcounts/<int:count_id>/approve",
+                type="http", auth="public", methods=["POST"], csrf=False)
+    def warehouse_stockcount_approve(self, count_id=None, **kwargs):
+        error = self._auth_error()
+        if error:
+            return error
+        if not self._can("stocktake"):
+            return self._deny("stocktake")
+        count = request.env["vuma.stock.count"].browse(_int(count_id))
+        if not count.exists():
+            return _json({"ok": False, "error": "Stock take not found."}, 404)
+        try:
+            count.action_approve()
+        except (UserError, ValidationError, AccessError) as exc:
+            request.env.cr.rollback()
+            return _json({"ok": False, "error": str(exc)}, 400)
+        return _json({"ok": True, "count": self._count_payload(count, with_lines=True)})
+
+    # -------------------------------------------------------- stock capture
+    @http.route("/vuma/mobile/warehouse/stock/locations", type="http",
+                auth="public", methods=["GET"], csrf=False)
+    def warehouse_stock_locations(self, **kwargs):
+        error = self._auth_error()
+        if error:
+            return error
+        if not self._can("stocktake"):
+            return self._deny("stocktake")
+        company_ids = request.env.user.company_ids.ids
+        locations = request.env["stock.location"].sudo().search([
+            ("usage", "=", "internal"),
+            ("company_id", "in", company_ids),
+        ], order="complete_name, id", limit=300)
+        warehouses = request.env["stock.warehouse"].sudo().search([
+            ("company_id", "in", company_ids),
+        ])
+        lot_stock_ids = set(warehouses.mapped("lot_stock_id").ids)
+        current_company = request.env.company
+        ordered = locations.sorted(
+            lambda location: (
+                location.company_id != current_company,
+                location.complete_name or location.name or "",
+            ))
+        return _json({"ok": True, "locations": [{
+            "id": location.id,
+            "name": location.complete_name or location.name,
+            "short_name": location.name,
+            "warehouse_id": location.warehouse_id.id or None,
+            "warehouse_name": location.warehouse_id.name or "",
+            "company_id": location.company_id.id or None,
+            "company_name": location.company_id.name or "",
+            "is_warehouse_stock": location.id in lot_stock_ids,
+        } for location in ordered]})
+
+    @http.route("/vuma/mobile/warehouse/stock/products", type="http",
+                auth="public", methods=["GET"], csrf=False)
+    def warehouse_stock_products(self, **kwargs):
+        error = self._auth_error()
+        if error:
+            return error
+        if not self._can("stocktake"):
+            return self._deny("stocktake")
+        query = (kwargs.get("query") or "").strip()
+        company_ids = request.env.user.company_ids.ids
+        domain = [
+            ("active", "=", True),
+            ("is_storable", "=", True),
+            "|", ("company_id", "=", False), ("company_id", "in", company_ids),
+        ]
+        if query:
+            domain = [*domain, "|", "|",
+                      ("name", "ilike", query),
+                      ("default_code", "ilike", query),
+                      ("barcode", "ilike", query)]
+        products = request.env["product.product"].sudo().with_company(
+            request.env.company).search(
+                domain, order="name, id", limit=80)
+        return _json({"ok": True, "products": [{
+            "id": product.id,
+            "name": product.display_name,
+            "code": product.default_code or "",
+            "barcode": product.barcode or "",
+            "uom": product.uom_id.name,
+            "on_hand": _number(product.qty_available),
+            "tracking": product.tracking or "none",
+        } for product in products]})
+
+    @http.route("/vuma/mobile/warehouse/stock/capture", type="http",
+                auth="public", methods=["POST"], csrf=False)
+    def warehouse_stock_capture(self, **kwargs):
+        error = self._auth_error()
+        if error:
+            return error
+        if not self._can("stocktake"):
+            return self._deny("stocktake")
+        payload = _payload()
+        product = request.env["product.product"].sudo().browse(
+            _int(payload.get("product_id"))).exists()
+        if not product or not product.is_storable:
+            return _json({
+                "ok": False,
+                "error": "Choose a stock item to capture stock for.",
+            }, 400)
+        location = request.env["stock.location"].sudo().browse(
+            _int(payload.get("location_id"))).exists()
+        if not location or location.usage != "internal":
+            return _json({
+                "ok": False,
+                "error": "Choose a stock location.",
+            }, 400)
+        company_ids = set(request.env.user.company_ids.ids)
+        if location.company_id.id not in company_ids:
+            return _json({
+                "ok": False,
+                "error": "That stock location belongs to another company.",
+            }, 403)
+        if product.company_id and product.company_id.id != location.company_id.id:
+            return _json({
+                "ok": False,
+                "error": "%s belongs to %s, not %s." % (
+                    product.display_name, product.company_id.name,
+                    location.company_id.name),
+            }, 400)
+        if (product.tracking or "none") != "none":
+            return _json({
+                "ok": False,
+                "error": "Use a stock take for lot/serial tracked items.",
+            }, 400)
+        quantity = _number(payload.get("quantity"))
+        mode = (payload.get("mode") or "add").strip().lower()
+        if mode not in ("add", "remove", "set"):
+            return _json({"ok": False, "error": "Unknown stock capture mode."}, 400)
+        if mode in ("add", "remove") and quantity <= 0:
+            return _json({
+                "ok": False,
+                "error": "Enter a quantity greater than zero.",
+            }, 400)
+        if quantity < 0:
+            return _json({
+                "ok": False, "error": "Quantity cannot be negative.",
+            }, 400)
+        note = (payload.get("note") or "").strip() or "Vuma stock capture"
+        try:
+            Quant = request.env["stock.quant"].sudo().with_company(
+                location.company_id).with_context(
+                    inventory_mode=True, inventory_name=note)
+            quant = Quant.search([
+                ("product_id", "=", product.id),
+                ("location_id", "=", location.id),
+                ("lot_id", "=", False),
+                ("owner_id", "=", False),
+            ], limit=1)
+            before = quant.quantity if quant else 0.0
+            if mode == "add":
+                target = before + quantity
+            elif mode == "remove":
+                target = before - quantity
+            else:
+                target = quantity
+            if target < 0:
+                return _json({
+                    "ok": False,
+                    "error": "Cannot remove more stock than is on hand (%.2f %s)." % (
+                        before, product.uom_id.name),
+                }, 400)
+            if quant:
+                quant.inventory_quantity = target
+                quant.action_apply_inventory()
+            else:
+                quant = Quant.create({
+                    "product_id": product.id,
+                    "location_id": location.id,
+                    "inventory_quantity": target,
+                })
+                quant.action_apply_inventory()
+            quant.invalidate_recordset()
+            new_qty = quant.quantity
+        except (UserError, ValidationError, AccessError) as exc:
+            request.env.cr.rollback()
+            return _json({"ok": False, "error": str(exc)}, 400)
+        return _json({
+            "ok": True,
+            "product_id": product.id,
+            "product": product.display_name,
+            "location_id": location.id,
+            "location": location.complete_name or location.name,
+            "uom": product.uom_id.name,
+            "before_qty": before,
+            "quantity": quantity,
+            "mode": mode,
+            "new_qty": new_qty,
+        })

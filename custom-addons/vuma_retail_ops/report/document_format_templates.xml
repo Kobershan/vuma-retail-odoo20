@@ -260,7 +260,7 @@
                 <img t-if="scan._vuma_qr_src(scan_record, 'link')"
                      t-att-src="scan._vuma_qr_src(scan_record, 'link')"
                      style="width:2.6cm; height:2.6cm;"/>
-                <div class="small text-muted">Scan to open in Odoo</div>
+                <div class="small text-muted">Scan to open in Vuma</div>
             </div>
             <div class="text-end small">
                 <div class="fw-bold" t-out="scan._vuma_reference(scan_record)"/>

@@ -1,6 +1,6 @@
 {
     'name': 'Vuma Import Middleware',
-    'version': '1.0.0',
+    'version': '1.0.1',
     'category': 'Data',
     'summary': 'Excel/CSV upload with header detection, reusable source-ERP mapping profiles '
                'and batch upsert into products and debtors.',

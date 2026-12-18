@@ -38,7 +38,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Cookie
 
 /**
- * Embedded Odoo web app.  Cookies are shared with the REST client so the
+ * Embedded Vuma web app. Cookies are shared with the REST client so the
  * native screens and the web view stay signed in together.
  */
 @Composable

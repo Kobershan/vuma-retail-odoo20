@@ -16,7 +16,7 @@
                             <t t-out="user.name"/>
                             <span class="vd-company" t-out="company.name"/>
                         </span>
-                        <a class="vd-logout" href="/odoo">Back to Odoo</a>
+                        <a class="vd-logout" href="/vuma">Open Vuma</a>
                     </div>
                 </div>
 

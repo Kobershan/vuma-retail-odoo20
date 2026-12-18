@@ -221,6 +221,12 @@ private fun WarehouseRoleApp(
     }
 }
 
+private enum class OfficeTab(val label: String) {
+    Dashboard("Dashboard"),
+    Stock("Stock"),
+    Vuma("Vuma"),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OfficeApp(
@@ -229,6 +235,7 @@ private fun OfficeApp(
     snackbarHostState: SnackbarHostState,
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(OfficeTab.Dashboard) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -246,8 +253,36 @@ private fun OfficeApp(
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            WebScreen(vm = vm, session = session, initialUrl = session.officeUrl)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OfficeTab.entries.forEach { item ->
+                    androidx.compose.material3.FilterChip(
+                        selected = tab == item,
+                        onClick = { tab = item },
+                        label = { Text(item.label) },
+                    )
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (tab) {
+                    OfficeTab.Dashboard -> WebScreen(
+                        vm = vm,
+                        session = session,
+                        initialUrl = session.officeUrl,
+                    )
+                    OfficeTab.Stock -> OfficeStockScreen(vm = vm, session = session)
+                    OfficeTab.Vuma -> WebScreen(
+                        vm = vm,
+                        session = session,
+                        initialUrl = session.vumaUrl,
+                    )
+                }
+            }
         }
     }
     if (confirmLogout) {

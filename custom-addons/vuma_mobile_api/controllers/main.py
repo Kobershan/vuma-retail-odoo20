@@ -282,7 +282,7 @@ class VumaMobileApi(http.Controller):
                     "mfa_required": True,
                     "error": _(
                         "This account uses multi-factor authentication. "
-                        "Sign in through the Odoo web app first."),
+                        "Sign in through the Vuma web app first."),
                 }, 401)
 
             request.session.db = db

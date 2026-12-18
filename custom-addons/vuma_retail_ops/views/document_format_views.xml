@@ -91,7 +91,7 @@
                                 <p><b>Notes</b> -- whatever you type here, else the document's own
                                    notes.</p>
                                 <p><b>Barcode</b> and <b>QR code</b> -- by default both carry a link
-                                   that opens this document in Odoo when scanned. Switch Code
+                                   that opens this document in Vuma when scanned. Switch Code
                                    Contains to "Document number" for a shorter code a wand scanner
                                    reads more easily.</p>
                                 <p><b>Signature</b> -- an authorised signature and date line.</p>

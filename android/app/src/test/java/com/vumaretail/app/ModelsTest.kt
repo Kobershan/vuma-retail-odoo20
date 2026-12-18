@@ -254,6 +254,18 @@ class ModelsTest {
     }
 
     @Test
+    fun `stock capture response parses snake case quantities`() {
+        val response = VumaJson.decodeFromString<com.vumaretail.app.data.StockCaptureResponse>(
+            """{"ok":true,"product_id":421,"product":"Kettle","location_id":7,"location":"Main Stock","uom":"Units","before_qty":12.0,"quantity":5.0,"mode":"add","new_qty":17.0}""",
+        )
+        assertTrue(response.ok)
+        assertEquals(421L, response.productId)
+        assertEquals(7L, response.locationId)
+        assertEquals(12.0, response.beforeQty, 0.0)
+        assertEquals(17.0, response.newQty, 0.0)
+    }
+
+    @Test
     fun `lock password must match exactly`() {
         assertTrue(com.vumaretail.app.data.api.SessionStore.canUnlock("1234", "1234"))
         assertTrue(!com.vumaretail.app.data.api.SessionStore.canUnlock("1234", "0000"))
