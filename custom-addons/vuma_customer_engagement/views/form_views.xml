@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_vuma_customer_form_list" model="ir.ui.view">
+        <field name="name">vuma.customer.form.list</field>
+        <field name="model">vuma.customer.form</field>
+        <field name="arch" type="xml">
+            <list string="Customer Forms">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="template_id"/>
+                <field name="form_type" optional="show"/>
+                <field name="revision"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'signed' and is_current"
+                       decoration-muted="state == 'superseded'"/>
+                <field name="is_current" optional="show"/>
+                <field name="signed_by"/>
+                <field name="signed_on"/>
+                <field name="cloud_saved" optional="hide"/>
+                <field name="local_saved" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_customer_form_form" model="ir.ui.view">
+        <field name="name">vuma.customer.form.form</field>
+        <field name="model">vuma.customer.form</field>
+        <field name="arch" type="xml">
+            <form string="Customer Form">
+                <header>
+                    <button name="action_submit_for_signature" type="object"
+                            string="Validate &amp; Await Signature" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_send_for_signature" type="object"
+                            string="Email Signing Link" class="btn-secondary"
+                            invisible="state not in ('draft','awaiting_signature')"/>
+                    <button name="action_create_amendment" type="object"
+                            string="Create Amendment (Re-sign)" class="btn-primary"
+                            invisible="state != 'signed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button class="oe_stat_button" icon="fa-cloud" type="object"
+                                name="action_view_replicas" invisible="not replica_ids">
+                            <field name="cloud_saved" widget="boolean" string="Cloud"/>
+                        </button>
+                    </div>
+                    <div class="alert alert-info" role="alert" invisible="state not in ('signed','superseded')">
+                        <field name="document_hash" readonly="1"/>
+                        Last signature by <field name="signed_by" readonly="1"/> on
+                        <field name="signed_on" readonly="1"/>. This version is locked.
+                    </div>
+                    <div class="alert alert-warning" role="alert" visible="1"
+                         invisible="not previous_id">
+                        Amendment of <field name="previous_id" readonly="1"/>. A new customer
+                        signature is required; the previous signature cannot be reused.
+                    </div>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="partner_id" readonly="state in ('signed','superseded')"/>
+                            <field name="template_id" readonly="state in ('signed','superseded')"/>
+                            <field name="template_version" readonly="1"/>
+                            <field name="revision" readonly="1"/>
+                            <field name="previous_id" readonly="1"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="is_current"/>
+                            <field name="signature_required" readonly="state in ('signed','superseded')"/>
+                            <field name="signed_by_email" readonly="1"/>
+                            <field name="signed_ip" readonly="1"/>
+                            <field name="access_token" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Form Data" name="data">
+                            <field name="data_display_html" readonly="1"/>
+                            <field name="data_json" widget="ace" options="{'mode': 'json'}"
+                                   readonly="state in ('signed','superseded')"
+                                   invisible="state in ('signed','superseded')"/>
+                        </page>
+                        <page string="Declaration" name="declaration">
+                            <field name="declaration" readonly="state in ('signed','superseded')"/>
+                        </page>
+                        <page string="Signature" name="signature">
+                            <group>
+                                <field name="signature_image" widget="image" readonly="1"
+                                       invisible="not signature_image"/>
+                                <field name="signed_by" readonly="1"/>
+                                <field name="signed_on" readonly="1"/>
+                                <field name="signed_attachment_id" readonly="1"/>
+                            </group>
+                        </page>
+                        <page string="Storage Copies" name="replicas">
+                            <field name="replica_ids" readonly="1">
+                                <list>
+                                    <field name="kind"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="uri"/>
+                                    <field name="checksum"/>
+                                    <field name="synced_on"/>
+                                    <field name="error"/>
+                                    <button name="action_retry" type="object" string="Retry"
+                                            invisible="state == 'saved'"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Amendments" name="amendments">
+                            <field name="amendment_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="revision"/>
+                                    <field name="state"/>
+                                    <field name="signed_on"/>
+                                    <field name="is_current"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vuma_form_template_list" model="ir.ui.view">
+        <field name="name">vuma.form.template.list</field>
+        <field name="model">vuma.form.template</field>
+        <field name="arch" type="xml">
+            <list string="Form Templates">
+                <field name="name"/>
+                <field name="code"/>
+                <field name="form_type"/>
+                <field name="version"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_vuma_form_template_form" model="ir.ui.view">
+        <field name="name">vuma.form.template.form</field>
+        <field name="model">vuma.form.template</field>
+        <field name="arch" type="xml">
+            <form string="Form Template">
+                <header>
+                    <button name="action_new_version" type="object"
+                            string="Create New Version" class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="code"/>
+                        <field name="form_type"/>
+                        <field name="version"/>
+                        <field name="active"/>
+                        <field name="requires_signature"/>
+                        <field name="amendment_requires_resign"/>
+                    </group>
+                    <group string="Field Definitions">
+                        <field name="field_schema" widget="ace" options="{'mode': 'json'}"/>
+                    </group>
+                    <group string="Declaration"><field name="declaration"/></group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_vuma_customer_forms" model="ir.actions.act_window">
+        <field name="name">Customer Forms</field>
+        <field name="res_model">vuma.customer.form</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_vuma_form_templates" model="ir.actions.act_window">
+        <field name="name">Form Templates</field>
+        <field name="res_model">vuma.form.template</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_vuma_customer_forms" name="Customer Forms"
+              parent="vuma_retail_ops.menu_vuma_root" action="action_vuma_customer_forms" sequence="61"/>
+    <menuitem id="menu_vuma_form_templates" name="Form Templates"
+              parent="vuma_retail_ops.menu_vuma_config" action="action_vuma_form_templates" sequence="61"/>
+</odoo>

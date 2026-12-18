@@ -583,9 +583,18 @@ class SaleOrderChecks(models.Model):
         partner = self.partner_id.commercial_partner_id
         credit_ok = True
         if partner.vuma_credit_hold and not partner._vuma_credit_override_valid():
-            credit_ok = False
-            notes.append(_('Customer is on credit hold for %(amount).2f overdue.',
-                           amount=partner.vuma_overdue_amount))
+            if self.vuma_hold_quote_exception:
+                # The administrator's one allowed quotation is itself the
+                # credit authorisation for this order: vuma_credit_hold grants
+                # it and refuses a second one, so the check must not block the
+                # very quotation the hold is meant to allow.
+                notes.append(_(
+                    'Within the credit-hold quotation allowance for %(amount).2f '
+                    'overdue.', amount=partner.vuma_overdue_amount))
+            else:
+                credit_ok = False
+                notes.append(_('Customer is on credit hold for %(amount).2f overdue.',
+                               amount=partner.vuma_overdue_amount))
         limit = partner.vuma_group_credit_limit or partner.credit_limit
         exposure = partner.vuma_group_exposure
         if limit and (exposure + self.amount_total) > limit:

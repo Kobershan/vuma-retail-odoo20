@@ -71,6 +71,7 @@ Core features:
             'cognify_admin_shell/static/src/js/navbar.js',
             'cognify_admin_shell/static/src/xml/company_scope_menu.xml',
             'cognify_admin_shell/static/src/js/company_scope_menu.js',
+            'cognify_admin_shell/static/src/xml/single_company_scope.xml',
             'cognify_admin_shell/static/src/scss/backend.scss',
         ],
         'web.assets_frontend': [

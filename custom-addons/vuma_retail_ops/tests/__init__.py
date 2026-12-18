@@ -3,5 +3,9 @@ from . import test_access_control
 from . import test_pack_sizes
 from . import test_product_catalogue
 from . import test_product_pricing
+from . import test_product_prices
+from . import test_production_readiness
 from . import test_customer_360
+from . import test_customer_settings
 from . import test_supplier_codes
+from . import test_label_delivery_cod

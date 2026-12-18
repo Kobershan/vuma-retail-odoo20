@@ -56,14 +56,46 @@ class VumaCashReceipt(models.Model):
     invoice_ids = fields.Many2many(
         'account.move', 'vuma_cash_receipt_invoice_rel', 'receipt_id',
         'invoice_id', string='Invoices',
-        domain="[('move_type','=','out_invoice'),('state','=','posted')]")
+        domain="[('move_type','=','out_invoice'),('state','=','posted'),"
+               "('payment_state','in',('not_paid','partial','in_payment'))]",
+        help="Invoices this money is settling. They may belong to either "
+             "trading company: the receipt groups them by company and "
+             "settles each group with that company's own payment.")
     state = fields.Selection(
         [('draft', 'Draft'), ('posted', 'Posted'), ('cancelled', 'Cancelled')],
         string='Status', default='draft', required=True, tracking=True)
     payment_id = fields.Many2one(
-        'account.payment', string='Payment', readonly=True, copy=False)
+        'account.payment', string='Payment', readonly=True, copy=False,
+        help="The first payment this receipt created. Kept for the reports "
+             "and field scripts that already read it; a receipt that settled "
+             "invoices in both trading companies creates one payment per "
+             "company, so use payment_ids to see them all.")
+    payment_ids = fields.Many2many(
+        'account.payment', 'vuma_cash_receipt_payment_rel',
+        'receipt_id', 'payment_id', string='Payments',
+        readonly=True, copy=False,
+        help="One payment per company that was settled. Trade Rite and "
+             "Siyaya DC cannot share a payment, because each has its own "
+             "journal and its own books.")
+    allocated_amount = fields.Monetary(
+        string='Allocated To Invoices', currency_field='currency_id',
+        readonly=True, copy=False, default=0.0,
+        help="How much of the amount received has actually been applied to "
+             "invoices. The rest is still sitting unallocated.")
+    unallocated_amount = fields.Monetary(
+        string='Not Yet Allocated', currency_field='currency_id',
+        compute='_compute_unallocated_amount',
+        help="Money that came in but has not cleared an invoice yet -- "
+             "either because the amount exceeded what was chosen, or because "
+             "it was parked on the customer's account for a later receipt.")
     move_id = fields.Many2one(
         'account.move', string='Journal Entry', readonly=True, copy=False)
+
+    @api.depends('amount', 'allocated_amount')
+    def _compute_unallocated_amount(self):
+        for receipt in self:
+            receipt.unallocated_amount = max(
+                receipt.amount - receipt.allocated_amount, 0.0)
     remittance_id = fields.Many2one(
         'cognify.remittance', string='Remittance', index=True)
     float_id = fields.Many2one(
@@ -71,6 +103,13 @@ class VumaCashReceipt(models.Model):
     received_by_id = fields.Many2one(
         'res.users', string='Received By', default=lambda self: self.env.user,
         required=True)
+    payer_name = fields.Char(
+        string='Paid By',
+        help='The person who handed over the cash, if different from the '
+             'customer contact.')
+    payment_photo = fields.Image(
+        string='Payment Photo', max_width=1600, max_height=1600,
+        help='Photo of the cash / payment handed over on collection.')
     reference = fields.Char(string='Reference')
     notes = fields.Text(string='Notes')
 
@@ -89,74 +128,201 @@ class VumaCashReceipt(models.Model):
             if receipt.amount <= 0:
                 raise UserError(_('The amount must be positive.'))
             if receipt.receipt_type == 'customer' and receipt.invoice_ids:
-                if not receipt.partner_id:
-                    raise UserError(_('Choose the customer who paid.'))
-                wizard = self.env['account.payment.register'].with_context(
-                    active_model='account.move',
-                    active_ids=receipt.invoice_ids.ids,
-                ).create({
-                    'payment_date': receipt.date,
-                    'journal_id': receipt.journal_id.id,
-                    'payment_method_line_id': receipt.payment_method_line_id.id or False,
-                    'amount': receipt.amount,
-                    'group_payment': True,
-                })
-                result = wizard.action_create_payments()
-                payment = self.env['account.payment']
-                if isinstance(result, dict) and result.get('res_id'):
-                    payment = self.env['account.payment'].browse(result['res_id'])
-                receipt.payment_id = payment[:1].id or False
-                receipt.move_id = payment.move_id.id if payment else False
+                receipt._post_customer_allocation()
             else:
-                if not receipt.partner_id:
-                    clearing = receipt.company_id.vuma_cash_clearing_account_id \
-                        or receipt.journal_id.suspense_account_id
-                    if not clearing:
-                        raise UserError(_(
-                            'Configure a cash clearing account on the company '
-                            'before posting a non-customer receipt.'))
-                    move = self.env['account.move'].with_company(
-                        receipt.company_id).create({
-                        'move_type': 'entry',
-                        'date': receipt.date,
-                        'ref': receipt.name,
-                        'company_id': receipt.company_id.id,
-                        'line_ids': [
-                            Command.create({
-                                'name': receipt.name,
-                                'account_id': receipt.journal_id.default_account_id.id,
-                                'debit': receipt.amount,
-                                'credit': 0.0,
-                            }),
-                            Command.create({
-                                'name': receipt.name,
-                                'account_id': clearing.id,
-                                'debit': 0.0,
-                                'credit': receipt.amount,
-                            }),
-                        ],
-                    })
-                    move.action_post()
-                    receipt.move_id = move.id
-                else:
-                    payment = self.env['account.payment'].with_company(
-                        receipt.company_id).create({
-                        'payment_type': 'inbound',
-                        'partner_type': 'customer',
-                        'partner_id': receipt.partner_id.id,
-                        'amount': receipt.amount,
-                        'journal_id': receipt.journal_id.id,
-                        'payment_method_line_id': receipt.payment_method_line_id.id or False,
-                        'date': receipt.date,
-                        'memo': receipt.name,
-                    })
-                    payment.action_post()
-                    receipt.payment_id = payment.id
-                    receipt.move_id = payment.move_id.id
+                receipt._post_unallocated()
             receipt.state = 'posted'
             receipt.message_post(body=_('Receipt posted: R %.2f', receipt.amount))
             self.env['vuma.audit.log'].log(receipt, 'post')
         return True
+
+    # ---------------------------------------------------------- allocation
+    def _vuma_journal_for(self, company):
+        """The cash/bank journal this receipt can settle ``company`` through.
+
+        The receipt's own journal belongs to the receipt's company, so it
+        cannot carry money into the sister company's books: paying a Siyaya DC
+        invoice from a Trade Rite journal would clear the debt in Siyaya DC
+        while the cash landed in Trade Rite.
+        """
+        self.ensure_one()
+        if self.journal_id.company_id == company:
+            return self.journal_id
+        domain = [
+            ('company_id', '=', company.id),
+            ('type', 'in', ('cash', 'bank')),
+        ]
+        # Mirror the tender the receipt was recorded on: money counted at the
+        # bank must land in the sister company's bank, not in its cash drawer.
+        journal = self.env['account.journal'].search(
+            domain + [('type', '=', self.journal_id.type)], order='id', limit=1)
+        if not journal:
+            journal = self.env['account.journal'].search(domain, order='id', limit=1)
+        if not journal:
+            raise UserError(_(
+                'No cash or bank journal is configured for %(company)s, so '
+                'this receipt cannot settle that company\'s invoices.',
+                company=company.display_name))
+        if not journal._get_available_payment_method_lines('inbound'):
+            raise UserError(_(
+                'The journal %(journal)s has no inbound payment method, so '
+                'this receipt cannot settle %(company)s invoices.',
+                journal=journal.display_name,
+                company=company.display_name))
+        return journal
+
+    def _post_customer_allocation(self):
+        """Move the cash onto the invoices, one company at a time.
+
+        A customer can settle a Trade Rite invoice and a Siyaya DC invoice
+        with one amount of cash. Odoo's register-payment wizard refuses a
+        batch that spans two companies ("You can't create payments for
+        entries belonging to different companies"), and forcing both groups
+        through the receipt's own journal would book Siyaya DC revenue in
+        Trade Rite.
+
+        So the invoices are grouped by the company that owns them and each
+        group gets its own payment -- its own company, its own journal, its
+        own share of the cash. That is the mixed-basket receipt the cash
+        office asked for: one amount received, allocated across companies.
+        """
+        self.ensure_one()
+        if not self.partner_id:
+            raise UserError(_('Choose the customer who paid.'))
+        self.env.user._vuma_require_companies(
+            self.invoice_ids.mapped('company_id'),
+            'settle invoices on this receipt')
+
+        groups = {}
+        for invoice in self.invoice_ids.sorted(
+                lambda i: (i.company_id.id, i.name)):
+            groups.setdefault(invoice.company_id, self.env['account.move'])
+            groups[invoice.company_id] |= invoice
+
+        payments = self.env['account.payment']
+        remaining = self.amount
+        for company in sorted(groups, key=lambda c: c.id):
+            if remaining <= 0:
+                break
+            group = groups[company]
+            # Never allocate more than this company is owed: whatever is left
+            # over keeps travelling down the list and, at the end, is parked
+            # on the customer's account instead of vanishing.
+            outstanding = sum(group.mapped('amount_residual'))
+            share = min(remaining, outstanding)
+            if share <= 0:
+                continue
+            journal = self._vuma_journal_for(company)
+            vals = {
+                'payment_date': self.date,
+                'journal_id': journal.id,
+                'amount': share,
+                'group_payment': True,
+                'communication': self.reference or self.name,
+            }
+            if journal == self.journal_id and self.payment_method_line_id:
+                vals['payment_method_line_id'] = self.payment_method_line_id.id
+            wizard = self.env['account.payment.register'].with_company(
+                company).with_context(
+                    active_model='account.move',
+                    active_ids=group.ids,
+                ).create(vals)
+            payments |= wizard._create_payments()
+            remaining -= share
+
+        # More cash than the chosen invoices owe. It is not lost: it sits on
+        # the customer's account for the next receipt to pick up.
+        if remaining > 0:
+            payments |= self._post_on_account(remaining)
+
+        if not payments:
+            raise UserError(_(
+                'None of the invoices on this receipt still has an outstanding '
+                'balance, so there is nothing to allocate the money to.'))
+        self.write({
+            'payment_ids': [Command.set(payments.ids)],
+            'payment_id': payments[:1].id,
+            'move_id': payments[:1].move_id.id,
+            'allocated_amount': self.amount - remaining,
+        })
+
+    def _post_on_account(self, amount):
+        """Park cash no chosen invoice owes, on the customer's account."""
+        self.ensure_one()
+        vals = {
+            'payment_type': 'inbound',
+            'partner_type': 'customer',
+            'partner_id': self.partner_id.id,
+            'amount': amount,
+            'journal_id': self.journal_id.id,
+            'date': self.date,
+            'memo': self.reference or self.name,
+        }
+        if self.payment_method_line_id:
+            vals['payment_method_line_id'] = self.payment_method_line_id.id
+        payment = self.env['account.payment'].with_company(
+            self.company_id).create(vals)
+        payment.action_post()
+        return payment
+
+    def _post_unallocated(self):
+        """Post a receipt that is not settling invoices: money in, none applied."""
+        self.ensure_one()
+        payments = self.env['account.payment']
+        if not self.partner_id:
+            clearing = self.company_id.vuma_cash_clearing_account_id \
+                or self.journal_id.suspense_account_id
+            if not clearing:
+                raise UserError(_(
+                    'Configure a cash clearing account on the company '
+                    'before posting a non-customer receipt.'))
+            move = self.env['account.move'].with_company(
+                self.company_id).create({
+                'move_type': 'entry',
+                'date': self.date,
+                'ref': self.name,
+                'company_id': self.company_id.id,
+                'line_ids': [
+                    Command.create({
+                        'name': self.name,
+                        'account_id': self.journal_id.default_account_id.id,
+                        'debit': self.amount,
+                        'credit': 0.0,
+                    }),
+                    Command.create({
+                        'name': self.name,
+                        'account_id': clearing.id,
+                        'debit': 0.0,
+                        'credit': self.amount,
+                    }),
+                ],
+            })
+            move.action_post()
+            self.move_id = move.id
+        else:
+            vals = {
+                'payment_type': 'inbound',
+                'partner_type': 'customer',
+                'partner_id': self.partner_id.id,
+                'amount': self.amount,
+                'journal_id': self.journal_id.id,
+                'date': self.date,
+                'memo': self.name,
+            }
+            if self.payment_method_line_id:
+                vals['payment_method_line_id'] = self.payment_method_line_id.id
+            payment = self.env['account.payment'].with_company(
+                self.company_id).create(vals)
+            payment.action_post()
+            payments = payment
+            self.payment_id = payment.id
+            self.move_id = payment.move_id.id
+        # Nothing was matched against an invoice, so the whole amount is still
+        # unallocated -- say so rather than leaving the receipt looking done.
+        self.write({
+            'payment_ids': [Command.set(payments.ids)],
+            'allocated_amount': 0.0,
+        })
 
     def action_cancel(self):
         self.write({'state': 'cancelled'})

@@ -86,6 +86,9 @@ class TestNewProductExpiry(TransactionCase):
             })],
         })
         self.assertEqual(po.order_line.supplier_expiration_date, printed)
+        # vuma_retail_ops holds every new purchase order for approval; approve
+        # it outright so the receipt this test needs actually gets created.
+        po.vuma_approval_state = 'approved'
         po.button_confirm()
 
         # 4. Receive it. The clerk types the lot number and validates.
@@ -133,6 +136,7 @@ class TestNewProductExpiry(TransactionCase):
                 'supplier_expiration_date': second_printed,
             })],
         })
+        po2.vuma_approval_state = 'approved'
         po2.button_confirm()
         receipt2 = po2.picking_ids
         receipt2.action_assign()

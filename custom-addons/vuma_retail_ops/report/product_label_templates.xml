@@ -2,43 +2,42 @@
 <odoo>
 
     <!--
-        A plain A4 sheet of labels. Three labels per row keeps a normal shelf
-        label readable; the layout deliberately uses a table so it renders
-        correctly in wkhtmltopdf as well as in the browser preview.
+        A4 sheet of labels driven by the selected vuma.product.label.design.
+        The layout deliberately uses a table so it renders correctly in
+        wkhtmltopdf as well as in the browser preview.  Stock and shelf-talker
+        labels use the EAN-13 barcode widget whenever the barcode can form a
+        valid EAN-13; anything else falls back to an automatic symbology.
     -->
     <template id="report_vuma_product_label">
         <t t-call="web.html_container">
             <t t-call="web.basic_layout">
                 <div class="page">
                     <table style="width: 100%; table-layout: fixed; border-collapse: collapse;">
-                        <t t-foreach="range(0, len(docs), 3)" t-as="row_start">
+                        <t t-foreach="range(0, len(print_docs), columns)" t-as="row_start">
                             <tr>
-                                <t t-foreach="docs[row_start:row_start + 3]" t-as="label">
-                                    <td style="width: 33.33%; padding: 4mm; vertical-align: top;">
-                                        <div t-att-style="'border: 1px solid #333; padding: 3mm; height: %s; overflow: hidden;' % ('45mm' if label.label_size == 'shelf' else ('20mm' if label.label_size == 'small' else '60mm'))">
-                                            <div style="font-size: 15px; font-weight: bold; line-height: 1.15;"
+                                <t t-foreach="print_docs[row_start:row_start + columns]" t-as="label">
+                                    <td t-attf-style="width: {{ 100.0 / columns }}%; padding: 3mm; vertical-align: top;">
+                                        <div t-attf-style="border: {{ label.report_border_width_mm if label.report_border else 0.0 }}mm solid {{ label.report_border_color }}; border-radius: {{ label.report_border_radius_mm }}mm; background: {{ label.report_background_color }}; color: {{ label.report_text_color }}; padding: {{ label.report_padding_mm }}mm; height: {{ label.report_height_mm }}mm; overflow: hidden; box-sizing: border-box;">
+                                            <div t-if="label.report_show_product_name"
+                                                 t-attf-style="font-size: {{ label.report_font_product_pt }}pt; font-weight: bold; line-height: 1.15;"
                                                  t-out="label.template_id.name"/>
-                                            <div style="font-size: 12px; margin-top: 1mm;"
+                                            <div t-if="label.report_show_label_name"
+                                                 t-attf-style="font-size: {{ label.report_font_name_pt }}pt; margin-top: 1mm;"
                                                  t-out="label.name"/>
-                                            <div style="font-size: 24px; font-weight: bold; margin: 1mm 0;"
-                                                 t-if="label.price"
+                                            <div t-if="label.report_show_price and label.price"
+                                                 t-attf-style="font-size: {{ label.report_font_price_pt }}pt; font-weight: bold; margin: 1mm 0;"
                                                  t-out="label.price_display"/>
-                                            <div t-if="label.barcode"
-                                                 t-out="label.barcode"
-                                                 t-options="{
-                                                     'widget': 'barcode',
-                                                     'quiet': 0,
-                                                     'symbology': 'auto',
-                                                     'img_style': 'width:100%;height:10mm'
-                                                 }"/>
-                                            <div style="font-family: monospace; font-size: 10px; text-align: center;"
-                                                 t-if="label.barcode"
-                                                 t-out="label.barcode"/>
-                                            <div style="font-size: 9px; margin-top: 1mm;"
-                                                 t-if="label.notes"
+                                            <div t-if="label.report_show_barcode and label.report_barcode_value"
+                                                 t-out="label.report_barcode_value"
+                                                 t-options="{'widget': 'barcode', 'quiet': 0, 'symbology': label.report_barcode_symbology or 'auto', 'humanreadable': 0, 'width': 420, 'height': int((label.report_barcode_height_mm or 12.0) * 3.78), 'img_style': 'width:100%;height:auto;'}"/>
+                                            <div t-if="label.report_show_barcode_text and label.report_barcode_value"
+                                                 t-attf-style="font-family: monospace; font-size: {{ label.report_font_small_pt }}pt; text-align: center;"
+                                                 t-out="label.report_barcode_value"/>
+                                            <div t-if="label.report_show_notes and label.notes"
+                                                 t-attf-style="font-size: {{ label.report_font_small_pt }}pt; margin-top: 1mm;"
                                                  t-out="label.notes"/>
-                                            <div style="font-size: 8px; color: #666; margin-top: 1mm;"
-                                                 t-if="label.template_id.vuma_department_id"
+                                            <div t-if="label.report_show_department and label.template_id.vuma_department_id"
+                                                 t-attf-style="font-size: {{ label.report_font_small_pt }}pt; color: #666666; margin-top: 1mm;"
                                                  t-out="label.template_id.vuma_department_id.name"/>
                                         </div>
                                     </td>

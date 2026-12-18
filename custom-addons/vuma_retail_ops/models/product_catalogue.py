@@ -148,10 +148,17 @@ class VumaProductLabel(models.Model):
              'the product name when the label is for the base item.')
     label_type = fields.Selection([
         ('shelf', 'Shelf Label'),
+        ('stock', 'Stock Label'),
+        ('shelf_talker', 'Shelf Talker'),
         ('price', 'Price Label'),
         ('promo', 'Promotion Label'),
         ('barcode', 'Barcode Label'),
     ], string='Label Type', default='shelf', required=True)
+    design_id = fields.Many2one(
+        'vuma.product.label.design', string='Label Design', index=True,
+        ondelete='restrict',
+        help='Visual design used when this label is printed. Leave empty to '
+             'use the active design configured for the label type.')
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
     pack_line_id = fields.Many2one(
@@ -190,6 +197,142 @@ class VumaProductLabel(models.Model):
     last_printed = fields.Datetime(string='Last Printed', readonly=True)
     print_count = fields.Integer(
         string='Times Printed', default=0, readonly=True)
+    # ---------------------------------------------------------- print design
+    ean13_barcode = fields.Char(
+        string='EAN-13 Barcode', compute='_compute_vuma_label_print_design',
+        help='Valid 13-digit EAN-13 code derived from the label barcode. '
+             'Empty when the barcode cannot form an EAN-13.')
+    report_barcode_value = fields.Char(
+        string='Printed Barcode', compute='_compute_vuma_label_print_design')
+    report_barcode_symbology = fields.Char(
+        string='Printed Symbology', compute='_compute_vuma_label_print_design')
+    report_design_code = fields.Char(
+        string='Design Code', compute='_compute_vuma_label_print_design')
+    report_width_mm = fields.Float(
+        string='Width (mm)', compute='_compute_vuma_label_print_design')
+    report_height_mm = fields.Float(
+        string='Height (mm)', compute='_compute_vuma_label_print_design')
+    report_padding_mm = fields.Float(
+        string='Padding (mm)', compute='_compute_vuma_label_print_design')
+    report_border_width_mm = fields.Float(
+        string='Border Width (mm)',
+        compute='_compute_vuma_label_print_design')
+    report_border_radius_mm = fields.Float(
+        string='Border Radius (mm)',
+        compute='_compute_vuma_label_print_design')
+    report_barcode_height_mm = fields.Float(
+        string='Barcode Height (mm)',
+        compute='_compute_vuma_label_print_design')
+    report_columns_per_row = fields.Integer(
+        string='Labels Per Row',
+        compute='_compute_vuma_label_print_design')
+    report_font_product_pt = fields.Float(
+        string='Product Font (pt)',
+        compute='_compute_vuma_label_print_design')
+    report_font_name_pt = fields.Float(
+        string='Label Font (pt)', compute='_compute_vuma_label_print_design')
+    report_font_price_pt = fields.Float(
+        string='Price Font (pt)', compute='_compute_vuma_label_print_design')
+    report_font_small_pt = fields.Float(
+        string='Small Font (pt)', compute='_compute_vuma_label_print_design')
+    report_show_product_name = fields.Boolean(
+        compute='_compute_vuma_label_print_design')
+    report_show_label_name = fields.Boolean(
+        compute='_compute_vuma_label_print_design')
+    report_show_price = fields.Boolean(
+        compute='_compute_vuma_label_print_design')
+    report_show_barcode = fields.Boolean(
+        compute='_compute_vuma_label_print_design')
+    report_show_barcode_text = fields.Boolean(
+        compute='_compute_vuma_label_print_design')
+    report_show_department = fields.Boolean(
+        compute='_compute_vuma_label_print_design')
+    report_show_notes = fields.Boolean(
+        compute='_compute_vuma_label_print_design')
+    report_border = fields.Boolean(
+        compute='_compute_vuma_label_print_design')
+    report_background_color = fields.Char(
+        compute='_compute_vuma_label_print_design')
+    report_text_color = fields.Char(
+        compute='_compute_vuma_label_print_design')
+    report_border_color = fields.Char(
+        compute='_compute_vuma_label_print_design')
+
+    @api.depends('design_id', 'label_type', 'barcode')
+    def _compute_vuma_label_print_design(self):
+        Design = self.env['vuma.product.label.design']
+        defaults = Design._vuma_default_values() if hasattr(
+            Design, '_vuma_default_values') else {}
+        for label in self:
+            design = label.design_id or Design._vuma_design_for_type(
+                label.label_type)
+            source = {}
+            if design:
+                for field_name in (
+                        'code', 'width_mm', 'height_mm', 'padding_mm',
+                        'border_width_mm', 'border_radius_mm',
+                        'barcode_symbology', 'barcode_height_mm',
+                        'columns_per_row', 'font_product_pt', 'font_name_pt',
+                        'font_price_pt', 'font_small_pt',
+                        'show_product_name', 'show_label_name', 'show_price',
+                        'show_barcode', 'show_barcode_text', 'show_department',
+                        'show_notes', 'border', 'background_color',
+                        'text_color', 'border_color'):
+                    source[field_name] = design[field_name]
+            values = dict(defaults, **source)
+            ean13 = Design._vuma_normalize_ean13(label.barcode)
+            label.ean13_barcode = ean13 or False
+            requested = values.get('barcode_symbology') or 'auto'
+            if requested == 'ean13' and ean13:
+                label.report_barcode_value = ean13
+                label.report_barcode_symbology = 'EAN13'
+            elif requested == 'code128':
+                label.report_barcode_value = label.barcode or False
+                label.report_barcode_symbology = 'Code128'
+            elif requested == 'ean13':
+                label.report_barcode_value = label.barcode or False
+                label.report_barcode_symbology = 'auto'
+            else:
+                label.report_barcode_value = label.barcode or False
+                label.report_barcode_symbology = 'auto'
+            label.report_design_code = values.get('code') or 'default'
+            label.report_width_mm = values.get('width_mm') or 75.0
+            label.report_height_mm = values.get('height_mm') or 50.0
+            label.report_padding_mm = values.get('padding_mm') or 3.0
+            label.report_border_width_mm = (
+                values.get('border_width_mm')
+                if values.get('border_width_mm') is not None else 0.25)
+            label.report_border_radius_mm = (
+                values.get('border_radius_mm')
+                if values.get('border_radius_mm') is not None else 1.0)
+            label.report_barcode_height_mm = (
+                values.get('barcode_height_mm')
+                if values.get('barcode_height_mm') is not None else 12.0)
+            label.report_columns_per_row = max(
+                1, int(values.get('columns_per_row') or 3))
+            label.report_font_product_pt = values.get('font_product_pt') or 10.0
+            label.report_font_name_pt = values.get('font_name_pt') or 8.0
+            label.report_font_price_pt = values.get('font_price_pt') or 16.0
+            label.report_font_small_pt = values.get('font_small_pt') or 6.0
+            for flag in (
+                    'show_product_name', 'show_label_name', 'show_price',
+                    'show_barcode', 'show_barcode_text', 'show_department',
+                    'show_notes', 'border'):
+                setattr(label, 'report_%s' % flag, bool(values.get(flag)))
+            label.report_background_color = (
+                values.get('background_color') or '#ffffff')
+            label.report_text_color = values.get('text_color') or '#111111'
+            label.report_border_color = (
+                values.get('border_color') or '#333333')
+
+    @api.onchange('label_type')
+    def _onchange_vuma_label_design(self):
+        for label in self:
+            if label.label_type in ('stock', 'shelf_talker'):
+                design = self.env['vuma.product.label.design'] \
+                    ._vuma_design_for_type(label.label_type)
+                if design:
+                    label.design_id = design
 
     def _vuma_default_barcode(self):
         self.ensure_one()
@@ -263,6 +406,12 @@ class VumaProductLabel(models.Model):
                     vals['price'] = product.lst_price
                 else:
                     vals['price'] = template.list_price
+            if not vals.get('design_id') \
+                    and vals.get('label_type') in ('stock', 'shelf_talker'):
+                design = self.env['vuma.product.label.design'] \
+                    ._vuma_design_for_type(vals['label_type'])
+                if design:
+                    vals['design_id'] = design.id
         return super().create(vals_list)
 
     def action_print_label(self):
@@ -271,6 +420,18 @@ class VumaProductLabel(models.Model):
         return self.env.ref(
             'vuma_retail_ops.action_report_vuma_product_label'
         ).report_action(self, config=False)
+
+    def action_print_stock_label(self):
+        """Print the label as a stock label using its configured design."""
+        self.ensure_one()
+        if self.label_type not in ('stock', 'shelf_talker'):
+            self.label_type = 'stock'
+            if not self.design_id:
+                design = self.env['vuma.product.label.design'] \
+                    ._vuma_design_for_type(self.label_type)
+                if design:
+                    self.design_id = design
+        return self.action_print_label()
 
 
 class MrpBomLine(models.Model):
@@ -384,6 +545,38 @@ class ProductTemplate(models.Model):
             'vuma_retail_ops.action_report_vuma_product_label'
         ).report_action(self.vuma_label_ids, config=False)
 
+    def _vuma_labels_for_type(self, label_type):
+        self.ensure_one()
+        labels = self.vuma_label_ids.filtered(
+            lambda label: label.label_type == label_type)
+        if not labels:
+            variants = self.product_variant_ids
+            labels = self.env['vuma.product.label'].create({
+                'template_id': self.id,
+                'name': self.name,
+                'label_type': label_type,
+                'barcode': self.barcode or '',
+                'price': self.list_price,
+                'product_id': variants.id if len(variants) == 1 else False,
+            })
+        return labels
+
+    def action_print_stock_labels(self):
+        """Print (or create then print) this product's stock labels."""
+        self.ensure_one()
+        labels = self._vuma_labels_for_type('stock')
+        return self.env.ref(
+            'vuma_retail_ops.action_report_vuma_product_label'
+        ).report_action(labels, config=False)
+
+    def action_print_shelf_talkers(self):
+        """Print (or create then print) this product's shelf talkers."""
+        self.ensure_one()
+        labels = self._vuma_labels_for_type('shelf_talker')
+        return self.env.ref(
+            'vuma_retail_ops.action_report_vuma_product_label'
+        ).report_action(labels, config=False)
+
     def action_new_recipe(self):
         """Open a blank BOM for this item."""
         self.ensure_one()
@@ -426,6 +619,14 @@ class ProductProduct(models.Model):
     def action_print_labels(self):
         self.ensure_one()
         return self.product_tmpl_id.action_print_labels()
+
+    def action_print_stock_labels(self):
+        self.ensure_one()
+        return self.product_tmpl_id.action_print_stock_labels()
+
+    def action_print_shelf_talkers(self):
+        self.ensure_one()
+        return self.product_tmpl_id.action_print_shelf_talkers()
 
     def action_new_recipe(self):
         self.ensure_one()

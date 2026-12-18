@@ -100,9 +100,10 @@ class TestCreditHold(TransactionCase):
     def _post_invoice(self, partner=None, amount=100.0, due_days_ago=30,
                       move_type='out_invoice'):
         today = fields.Date.context_today(self.env.user)
-        invoice = self.env['account.move'].create({
+        customer = partner or self.customer
+        vals = {
             'move_type': move_type,
-            'partner_id': (partner or self.customer).id,
+            'partner_id': customer.id,
             'company_id': self.company.id,
             'journal_id': self.sale_journal.id,
             'invoice_date': today - relativedelta(days=due_days_ago + 5),
@@ -114,7 +115,17 @@ class TestCreditHold(TransactionCase):
                 'account_id': self.income_account.id,
                 'tax_ids': [Command.clear()],
             })],
-        })
+        }
+        if move_type == 'out_refund':
+            # vuma_retail_ops refuses to post a credit note that does not name
+            # its source document, so link this one to the invoice it settles.
+            source = self.env['account.move'].search([
+                ('partner_id', '=', customer.id),
+                ('move_type', '=', 'out_invoice'),
+                ('state', '=', 'posted'),
+            ], order='id desc', limit=1)
+            vals['invoice_origin'] = source.name
+        invoice = self.env['account.move'].create(vals)
         # The due date is computed from the payment terms on create; pin it so
         # the test is about the hold and not about a payment-term default.
         invoice.write({

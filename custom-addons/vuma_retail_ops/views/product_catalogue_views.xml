@@ -116,8 +116,10 @@
                 <field name="template_id"/>
                 <field name="name"/>
                 <field name="label_type"/>
+                <field name="design_id" optional="show"/>
                 <field name="pack_line_id"/>
                 <field name="barcode"/>
+                <field name="ean13_barcode" optional="hide"/>
                 <field name="price" widget="monetary"
                        options="{'currency_field': 'currency_id'}"/>
                 <field name="currency_id" column_invisible="1"/>
@@ -154,9 +156,14 @@
                                    options="{'no_create': True}"/>
                             <field name="name"/>
                             <field name="label_type"/>
+                            <field name="design_id"
+                                   domain="[('active', '=', True)]"
+                                   options="{'no_create': True}"/>
                         </group>
                         <group>
                             <field name="barcode"/>
+                            <field name="ean13_barcode" readonly="1"/>
+                            <field name="report_barcode_symbology" readonly="1"/>
                             <field name="price" widget="monetary"
                                    options="{'currency_field': 'currency_id'}"/>
                             <field name="currency_id" invisible="1"/>
@@ -238,6 +245,12 @@
                 <attribute name="string">General</attribute>
             </xpath>
 
+            <!-- Odoo's own pricelist rules tab shares the name of the Prices
+                 tab added by this module; name it for what it holds. -->
+            <xpath expr="//page[@name='sales_price']" position="attributes">
+                <attribute name="string">Pricelist Rules</attribute>
+            </xpath>
+
             <!-- Department belongs with the everyday product fields. -->
             <xpath expr="//group[@name='group_standard_price']" position="inside">
                 <field name="vuma_department_id"
@@ -256,25 +269,23 @@
 
             <xpath expr="//page[@name='general_information']" position="after">
 
-                <!-- ============ Pricing ============ -->
-                <page string="Pricing" name="vuma_pricing">
+                <!-- ============ Costing ============ -->
+                <page string="Costing" name="vuma_pricing">
                     <field name="currency_id" invisible="1"/>
                     <field name="cost_currency_id" invisible="1"/>
-                    <field name="vuma_pricing_driver" invisible="1"/>
                     <field name="vuma_gross_cost_driven" invisible="1"/>
                     <field name="vuma_cost_line_count" invisible="1"/>
                     <div class="alert alert-light border" role="note">
-                        Price the item the way you would on a spreadsheet:
-                        enter the <strong>Cost Price Points</strong> below (or
-                        type a single <strong>Gross Cost</strong> directly),
+                        Work out what one unit of this item
+                        <strong>costs</strong>. Enter the
+                        <strong>Cost Price Points</strong> below (or type a
+                        single <strong>Gross Cost</strong> directly), then
                         capture <strong>Transport Cost</strong>,
-                        <strong>Import Duty</strong> and any other landed costs,
-                        choose the <strong>VAT Treatment</strong>, then fill in
-                        <b>any one</b> of Markup %, Markup Value, Selling Excl
-                        VAT or Selling Incl VAT. The other three fill
-                        themselves in, and stay filled in when any cost
-                        changes. <b>Saving updates the product's Sales Price,
-                        Cost and Sales Tax</b>.
+                        <strong>Import Duty</strong> and any other landed cost
+                        that sits on top of them. What they add up to is the
+                        <b>Nett Cost</b>: it becomes the product's
+                        <b>Cost</b>, and the <b>Prices</b> tab turns it into a
+                        selling price for every pack size and price list.
                     </div>
                     <group>
                         <group string="Cost Price Excl VAT &amp; Landed Costs"
@@ -316,22 +327,9 @@
                                    options="{'currency_field': 'currency_id', 'field_digits': True}"
                                    class="fw-bold"/>
                         </group>
-                        <group string="VAT, Markup &amp; Selling Price"
-                               name="vuma_pricing_selling">
-                            <field name="vuma_vat_treatment"/>
-                            <field name="vuma_vat_box"
-                                   invisible="not vuma_vat_box"/>
-                            <field name="vuma_vat_percent"/>
-                            <field name="vuma_markup_percent"/>
-                            <field name="vuma_markup_value" widget="monetary"
-                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
-                            <field name="vuma_selling_ex_vat" widget="monetary"
-                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
-                            <field name="vuma_selling_inc_vat" widget="monetary"
-                                   options="{'currency_field': 'currency_id', 'field_digits': True}"
-                                   class="fw-bold"/>
-                            <separator string="Costing Method Figures (From Price Points)"
-                                       invisible="not vuma_cost_line_count"/>
+                        <group string="Costing Method Figures (From Price Points)"
+                               name="vuma_pricing_selling"
+                               invisible="not vuma_cost_line_count">
                             <field name="vuma_calculated_cost"
                                    string="Cost by Selected Method"
                                    widget="monetary"
@@ -425,17 +423,109 @@
                     </field>
 
                     <div class="text-muted small mt-2">
-                        Markup is on the <b>nett cost</b> (Gross Cost plus all
-                        included landed costs such as Transport, Import Duty,
-                        Shipping, Clearing, Insurance, Packaging, Handling,
-                        Levies and FX/Bank charges). Marking the
-                        <b>VAT Treatment</b> (Standard Rated, Zero Rated, Zero
-                        Rated Export or VAT Exempt) sets the product's sales
-                        tax so orders and invoices automatically charge the
-                        right VAT. Selling Incl VAT becomes the product's
-                        <b>Sales Price</b> and Nett Cost becomes its
-                        <b>Cost</b>.
+                        Nett Cost is the <b>Gross Cost</b> plus every landed
+                        cost included in <b>Settings</b> (Transport, Import
+                        Duty, Shipping, Clearing, Insurance, Packaging,
+                        Handling, Levies and FX/Bank charges). It is written
+                        to the product's <b>Cost</b>, and the markup and
+                        selling prices are worked out from it on the
+                        <b>Prices</b> tab.
                     </div>
+                </page>
+
+                <!-- ============ Prices ============ -->
+                <page string="Prices" name="vuma_prices">
+                    <field name="currency_id" invisible="1"/>
+                    <field name="vuma_pricing_driver" invisible="1"/>
+                    <div class="alert alert-light border" role="note">
+                        Turn the landed cost from the <b>Costing</b> tab into a
+                        selling price. For the <b>base price</b> fill in
+                        <b>any one</b> of Markup %, Markup Value, Selling Excl
+                        VAT or Selling Incl VAT and the other three fill
+                        themselves in; every price-list row below does the same
+                        for its own packaging, starting from its
+                        <b>Landed cost</b> (the item's Nett Cost multiplied by
+                        the Unit Size), so a single, a 6 Pack and a case are
+                        all priced off the one cost. <b>Saving updates the
+                        product's Sales Price</b> from the base price.
+                    </div>
+                    <group>
+                        <group string="VAT Treatment" name="vuma_prices_vat">
+                            <field name="vuma_vat_treatment"/>
+                            <field name="vuma_vat_box"
+                                   invisible="not vuma_vat_box"/>
+                            <field name="vuma_vat_percent"/>
+                            <div class="text-muted small">
+                                Picking the <b>VAT Treatment</b> (Standard
+                                Rated, Zero Rated, Zero Rated Export or VAT
+                                Exempt) sets the product's sales tax, so
+                                orders and invoices charge the right VAT, and
+                                the inclusive prices below are worked out with
+                                it. The <b>VAT201 Box</b> is the return box
+                                this item reports in.
+                            </div>
+                        </group>
+                        <group string="Base Price (Per Unit)"
+                               name="vuma_prices_base">
+                            <field name="vuma_markup_percent"/>
+                            <field name="vuma_markup_value" widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="vuma_selling_ex_vat" widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="vuma_selling_inc_vat" widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"
+                                   class="fw-bold"/>
+                            <field name="vuma_max_discount_percent"/>
+                            <div class="text-muted small">
+                                Markup is on the <b>nett cost</b>, and Selling
+                                Incl VAT becomes the product's <b>Sales
+                                Price</b>. The <b>Maximum Discount %</b> is the
+                                most a rep may knock off for a customer paying
+                                upfront: 0 leaves it uncapped, and where both
+                                this item and the customer profile carry a cap,
+                                the stricter of the two applies.
+                            </div>
+                        </group>
+                    </group>
+
+                    <separator string="Price Lists, Pack Sizes &amp; Minimum Quantities"/>
+                    <div class="text-muted small mb-2">
+                        One row per packaging on one price list. <b>Min Qty</b>
+                        is the quantity the price starts at, so buying a case
+                        can be priced differently from buying a single, and
+                        <b>Landed cost</b> is read only: it works itself out
+                        from the Costing tab and the Unit Size. The four
+                        figures behave like the base price above -- type one and
+                        the other three follow it. Every customer can be
+                        charged on the <b>COD</b> and <b>Account</b> lists;
+                        <b>Intercompany</b> is reserved for our own stores in
+                        the group.
+                    </div>
+                    <field name="vuma_price_line_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="price_list_id"/>
+                            <field name="min_qty"/>
+                            <field name="pack_line_id" options="{'no_create': True}"/>
+                            <field name="units"/>
+                            <field name="landed_cost" readonly="1"
+                                   widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="gross_profit_percent" readonly="1"/>
+                            <field name="vuma_markup_percent"/>
+                            <field name="vuma_markup_value" widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="vuma_selling_ex_vat" widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="vat_percent" readonly="1"/>
+                            <field name="vuma_selling_inc_vat" widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"
+                                   class="fw-bold"/>
+                            <field name="vuma_pricing_driver" column_invisible="1"/>
+                            <field name="template_id" column_invisible="1"/>
+                            <field name="currency_id" column_invisible="1"/>
+                        </list>
+                    </field>
                 </page>
 
                 <!-- ============ Details ============ -->
@@ -596,6 +686,12 @@
                             <button name="action_print_labels"
                                     string="Print Labels" type="object"
                                     class="btn-primary"/>
+                            <button name="action_print_stock_labels"
+                                    string="Print Stock Labels" type="object"
+                                    class="btn-secondary"/>
+                            <button name="action_print_shelf_talkers"
+                                    string="Print Shelf Talkers" type="object"
+                                    class="btn-secondary"/>
                         </group>
                     </group>
                     <field name="vuma_label_ids"
@@ -604,6 +700,9 @@
                             <field name="sequence" widget="handle"/>
                             <field name="name"/>
                             <field name="label_type"/>
+                            <field name="design_id" optional="show"
+                                   domain="[('active', '=', True)]"
+                                   options="{'no_create': True}"/>
                             <field name="pack_line_id"
                                    domain="[('template_id', '=', parent.id)]"
                                    options="{'no_create': True, 'no_open': True}"/>

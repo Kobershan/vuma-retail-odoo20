@@ -52,10 +52,11 @@ import coil.compose.AsyncImage
 import com.vumaretail.app.data.CustomerDto
 import com.vumaretail.app.data.ProductDto
 import com.vumaretail.app.data.api.SessionInfo
+import com.vumaretail.app.data.db.CompanyEntity
 import com.vumaretail.app.data.db.CustomerEntity
 import com.vumaretail.app.data.db.ProductEntity
 import com.vumaretail.app.data.priceFor
-import com.vumaretail.app.data.stockForCompany
+import com.vumaretail.app.data.stockForScope
 import com.vumaretail.app.data.toCustomerDto
 import com.vumaretail.app.data.toProductDto
 import com.vumaretail.app.ui.theme.VumaGreen
@@ -331,6 +332,51 @@ fun LongSelector(
     }
 }
 
+/**
+ * The ONE place the tablet chooses the company it is working.
+ *
+ * A scope of more than one company is offered as a single "Both Companies"
+ * entry rather than as two ticked rows, so it is impossible to end up reading
+ * "Both Companies" in one place and a single company in another. Id [BOTH_COMPANIES]
+ * is used for that entry because no real company can have id 0.
+ */
+@Composable
+fun CompanyScopeSelector(
+    companies: List<CompanyEntity>,
+    scopeIds: Set<Long>,
+    label: String = "Company",
+    onSelect: (Set<Long>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (companies.isEmpty()) return
+    val options = buildList {
+        if (companies.size > 1) add(BOTH_COMPANIES to "Both Companies")
+        addAll(companies.map { it.id to it.name })
+    }
+    val selectedId = if (scopeIds.size > 1) {
+        BOTH_COMPANIES
+    } else {
+        scopeIds.firstOrNull() ?: companies.first().id
+    }
+    LongSelector(
+        label = label,
+        selectedId = selectedId,
+        options = options,
+        onSelect = { id ->
+            onSelect(
+                if (id == BOTH_COMPANIES) {
+                    companies.map { it.id }.toSet()
+                } else {
+                    setOf(id)
+                },
+            )
+        },
+        modifier = modifier,
+    )
+}
+
+private const val BOTH_COMPANIES = 0L
+
 // -------------------------------------------------------------------- product
 @Composable
 fun ProductThumb(
@@ -369,7 +415,7 @@ fun ProductThumb(
 fun ProductRow(
     entity: ProductEntity,
     session: SessionInfo,
-    companyId: Long?,
+    companyScope: Set<Long>,
     priceListId: Long?,
     symbol: String,
     decimals: Int,
@@ -381,8 +427,8 @@ fun ProductRow(
     val price = remember(product?.id, priceListId) {
         product?.priceFor(priceListId, null, 1.0)
     }
-    val stock = remember(product?.id, companyId) {
-        product?.stockForCompany(companyId ?: 0L) ?: 0.0
+    val stock = remember(product?.id, companyScope) {
+        product?.stockForScope(companyScope) ?: 0.0
     }
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -410,6 +456,11 @@ fun ProductRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val meta = listOfNotNull(
+                    // On "Both Companies" say whose goods this is, so a rep
+                    // can tell the two catalogues apart while searching.
+                    product?.companyName?.takeIf {
+                        companyScope.size > 1 && it.isNotBlank()
+                    },
                     entity.code.takeIf { it.isNotBlank() },
                     entity.category.takeIf { it.isNotBlank() },
                 ).joinToString(" · ")
@@ -451,20 +502,31 @@ fun ProductRow(
 fun ProductGridCard(
     entity: ProductEntity,
     session: SessionInfo,
-    companyId: Long?,
+    companyScope: Set<Long>,
     priceListId: Long?,
     symbol: String,
     decimals: Int,
     currencyPosition: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    accountPriceListId: Long? = priceListId,
+    cashPriceListId: Long? = null,
+    showPaymentActions: Boolean = false,
+    onAddAccount: (() -> Unit)? = null,
+    onAddCash: (() -> Unit)? = null,
 ) {
     val product = remember(entity.id, entity.payload) { entity.toProductDto() }
     val price = remember(product?.id, priceListId) {
         product?.priceFor(priceListId, null, 1.0)
     }
-    val stock = remember(product?.id, companyId) {
-        product?.stockForCompany(companyId ?: 0L) ?: 0.0
+    val accountPrice = remember(product?.id, accountPriceListId, priceListId) {
+        product?.priceFor(accountPriceListId ?: priceListId, null, 1.0)
+    }
+    val codPrice = remember(product?.id, cashPriceListId, priceListId) {
+        product?.priceFor(cashPriceListId ?: priceListId, null, 1.0)
+    }
+    val stock = remember(product?.id, companyScope) {
+        product?.stockForScope(companyScope) ?: 0.0
     }
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -478,7 +540,7 @@ fun ProductGridCard(
                     session,
                     Modifier
                         .fillMaxWidth()
-                        .height(130.dp),
+                        .height(120.dp),
                 )
             }
             Column(Modifier.padding(12.dp)) {
@@ -496,24 +558,103 @@ fun ProductGridCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Account",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = formatMoney(
+                                (accountPrice ?: price)?.priceIncVat ?: entity.priceIncVat,
+                                symbol,
+                                decimals,
+                                currencyPosition,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (cashPriceListId != null &&
+                        cashPriceListId != (accountPriceListId ?: priceListId)
+                    ) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Cash / COD",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = formatMoney(
+                                    codPrice?.priceIncVat ?: entity.priceIncVat,
+                                    symbol,
+                                    decimals,
+                                    currencyPosition,
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
                 Text(
-                    text = formatMoney(
-                        price?.priceIncVat ?: entity.priceIncVat,
+                    text = "ex VAT ${formatMoney(
+                        (accountPrice ?: price)?.priceExVat ?: entity.priceExVat,
                         symbol,
                         decimals,
                         currencyPosition,
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "ex VAT ${formatMoney(price?.priceExVat ?: entity.priceExVat, symbol, decimals, currencyPosition)}",
+                    )}" + if (cashPriceListId != null &&
+                        codPrice != null &&
+                        cashPriceListId != (accountPriceListId ?: priceListId)
+                    ) {
+                        " · cash ex VAT ${formatMoney(
+                            codPrice.priceExVat, symbol, decimals, currencyPosition,
+                        )}"
+                    } else {
+                        ""
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 StockLabel(stock)
+                if (showPaymentActions && onAddAccount != null && onAddCash != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onAddAccount,
+                            enabled = session.canOrder,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                horizontal = 4.dp, vertical = 6.dp,
+                            ),
+                        ) {
+                            Text("Account", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Button(
+                            onClick = onAddCash,
+                            enabled = session.canOrder,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                horizontal = 4.dp, vertical = 6.dp,
+                            ),
+                        ) {
+                            Text("Cash", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
             }
         }
     }

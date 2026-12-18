@@ -213,6 +213,20 @@ class ResPartner(models.Model):
         string='Preferred Delivery Time', help="For example: weekdays 08:00-16:00.")
     vuma_delivery_instructions = fields.Text(string='Delivery Instructions')
 
+    # The customer's own details, edited from Customer Settings.  Everything
+    # else on this model is a fact about how the business sells to us; these
+    # two describe the customer themselves and end up on the documents they
+    # are sent.
+    vuma_trading_times = fields.Text(
+        string='Trading Times',
+        help="The hours the business is open, for example "
+             "'Mon-Fri 08:00-17:00, Sat 08:00-13:00'.")
+    vuma_document_logo = fields.Image(
+        string='Logo on Documents',
+        max_width=1024, max_height=1024, attachment=True,
+        help="Printed on this account's invoices and statements. Leave it "
+             "empty to print the document without a customer logo.")
+
     # Buildings are common in business parks and apartment blocks.  These two
     # extra address lines are printed as part of the street address and are
     # available for both the billing and the delivery address.
@@ -547,6 +561,26 @@ class ResPartner(models.Model):
             'name': _('Customer Groups'),
             'res_model': 'vuma.customer.group',
             'view_mode': 'list,form',
+        }
+
+    def action_vuma_open_settings(self):
+        """Open the Customer Settings page for this account.
+
+        The settings form is a view of the same ``res.partner`` record, so
+        nothing is copied and saving it saves the customer.  The view id is
+        named explicitly so the action cannot drift back onto the Customer
+        360 form.
+        """
+        self.ensure_one()
+        settings_view = self.env.ref('vuma_retail_ops.view_partner_form_vuma_settings')
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Customer Settings — %s', self.display_name),
+            'res_model': 'res.partner',
+            'res_id': self.id,
+            'views': [(settings_view.id, 'form')],
+            'view_mode': 'form',
+            'target': 'current',
         }
 
 

@@ -56,13 +56,11 @@ Two trading companies operated from one login without ever switching profile:
         'views/vuma_multi_tenant_menus.xml',
     ],
     'post_init_hook': 'vuma_post_init',
-    'assets': {
-        'web.assets_backend': [
-            'vuma_multi_tenant/static/src/dashboard_company_switch/company_switch.js',
-            'vuma_multi_tenant/static/src/dashboard_company_switch/company_switch.xml',
-            'vuma_multi_tenant/static/src/dashboard_company_switch/company_switch.scss',
-        ],
-    },
+    # The company scope is chosen in exactly ONE place: the top-bar scope
+    # menu shipped by cognify_admin_shell. This add-on used to register a
+    # second systray switcher here, which sat next to it and disagreed about
+    # the active scope -- the user could read "Both Companies" on one tablet
+    # and "Trade Rite" on the other. It is gone; do not re-add a switcher.
     'installable': True,
     'application': True,
 }

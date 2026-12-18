@@ -5,8 +5,10 @@ import com.vumaretail.app.data.OrderLinePayload
 import com.vumaretail.app.data.OrderPayload
 import com.vumaretail.app.data.ProductDto
 import com.vumaretail.app.data.VumaJson
+import com.vumaretail.app.data.canSeeCostAndMarkup
 import com.vumaretail.app.data.priceFor
 import com.vumaretail.app.data.stockForCompany
+import com.vumaretail.app.data.visiblePrices
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,7 +46,22 @@ class ModelsTest {
             }
           ],
           "packs": [
-            {"id": 900, "name": "Case of 6", "pack_qty": 6, "units_per_pack": 6.0, "price": 66.0}
+            {
+              "id": 900,
+              "name": "Case of 6",
+              "pack_qty": 6,
+              "units_per_pack": 6.0,
+              "price": 66.0,
+              "selling_ex_vat": 60.0,
+              "selling_inc_vat": 69.0,
+              "vat_percent": 15.0,
+              "current_selling_price": 69.0,
+              "activate": "now",
+              "landed_cost": 50.0,
+              "gross_profit_percent": 16.67,
+              "markup_percent": 20.0,
+              "markup_value": 10.0
+            }
           ],
           "prices": [
             {"id": 1, "price_list_id": 5, "price_list_name": "Retail", "min_qty": 1.0, "price_ex_vat": 10.0, "price_inc_vat": 11.5},
@@ -165,5 +182,81 @@ class ModelsTest {
 
         val decoded = VumaJson.decodeFromString<OrderPayload>(encoded)
         assertEquals(payload, decoded)
+    }
+
+    @Test
+    fun `order line carries account or cod price mode`() {
+        val codLine = OrderLinePayload(
+            productId = 421, quantity = 1.0, priceMode = "cod",
+        )
+        val encoded = VumaJson.encodeToString(codLine)
+        assertTrue(encoded.contains("\"price_mode\":\"cod\""))
+        val accountLine = VumaJson.decodeFromString<OrderLinePayload>(
+            """{"product_id":421,"quantity":1.0}""",
+        )
+        assertEquals("account", accountLine.priceMode)
+    }
+
+    @Test
+    fun `intercompany prices are hidden and never used`() {
+        val product = VumaJson.decodeFromString<ProductDto>(productJson).copy(
+            prices = listOf(
+                com.vumaretail.app.data.PriceDto(
+                    id = 10,
+                    priceListId = 7,
+                    priceListName = "Intercompany Price List",
+                    priceListCode = "intercompany",
+                    minQty = 1.0,
+                    priceExVat = 1.0,
+                    priceIncVat = 1.15,
+                ),
+            ),
+        )
+        assertTrue(product.visiblePrices.isEmpty())
+        val fallback = product.priceFor(7L, null, 1.0)
+        assertEquals("Sales price", fallback.source)
+        assertEquals(11.5, fallback.priceIncVat, 0.0)
+    }
+
+    @Test
+    fun `pack pricing table is parsed from the product payload`() {
+        val product = VumaJson.decodeFromString<ProductDto>(productJson)
+        val pack = product.packs.single()
+        assertEquals(60.0, pack.sellingExVat, 0.0)
+        assertEquals(69.0, pack.sellingIncVat, 0.0)
+        assertEquals(15.0, pack.vatPercent, 0.0)
+        assertEquals(69.0, pack.currentSellingPrice, 0.0)
+        assertEquals("now", pack.activate)
+        assertEquals(50.0, pack.landedCost ?: 0.0, 0.0)
+        assertEquals(16.67, pack.grossProfitPercent ?: 0.0, 0.0)
+        assertEquals(20.0, pack.markupPercent ?: 0.0, 0.0)
+        assertEquals(10.0, pack.markupValue ?: 0.0, 0.0)
+    }
+
+    @Test
+    fun `reps never see cost and markup`() {
+        assertTrue(!canSeeCostAndMarkup(isManager = false, isRepsApp = false))
+        assertTrue(!canSeeCostAndMarkup(isManager = true, isRepsApp = true))
+        assertTrue(!canSeeCostAndMarkup(isManager = false, isRepsApp = true))
+        assertTrue(canSeeCostAndMarkup(isManager = true, isRepsApp = false))
+    }
+
+    @Test
+    fun `rep payload without cost fields still parses`() {
+        val pack = VumaJson.decodeFromString<com.vumaretail.app.data.PackDto>(
+            """{"id":900,"name":"Case of 6","selling_ex_vat":60.0,"selling_inc_vat":69.0,"vat_percent":15.0,"current_selling_price":69.0}""",
+        )
+        assertEquals(60.0, pack.sellingExVat, 0.0)
+        assertEquals(69.0, pack.sellingIncVat, 0.0)
+        assertTrue(pack.landedCost == null)
+        assertTrue(pack.grossProfitPercent == null)
+        assertTrue(pack.markupPercent == null)
+    }
+
+    @Test
+    fun `lock password must match exactly`() {
+        assertTrue(com.vumaretail.app.data.api.SessionStore.canUnlock("1234", "1234"))
+        assertTrue(!com.vumaretail.app.data.api.SessionStore.canUnlock("1234", "0000"))
+        assertTrue(!com.vumaretail.app.data.api.SessionStore.canUnlock("1234", ""))
     }
 }

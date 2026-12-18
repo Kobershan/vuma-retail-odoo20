@@ -755,40 +755,44 @@ class ProductTemplate(models.Model):
                 COST_SYNC_CONTEXT_KEY: True,
             })._vuma_sync_import_duty_from_percent()
             template._compute_vuma_nett_cost()
-            template._vuma_solve_pricing(provided)
+            template._vuma_solve_pricing(
+                set(provided) | {'vuma_gross_cost'})
         return True
 
     @api.model_create_multi
     def create(self, vals_list):
+        typed_list = self._vuma_typed_vals_list(vals_list)
         ctx_self = self.with_context(**{COST_SYNC_CONTEXT_KEY: True})
         templates = super(ProductTemplate, ctx_self).create(
             vals_list).with_env(self.env)
-        for template, vals in zip(templates, vals_list):
+        for template, typed in zip(templates, typed_list):
             vat_applied = False
-            if 'vuma_vat_treatment' in vals and 'taxes_id' not in vals:
+            if 'vuma_vat_treatment' in typed and 'taxes_id' not in typed:
                 template.with_context(**{
                     COST_SYNC_CONTEXT_KEY: True,
-                })._vuma_apply_vat_treatment(vals['vuma_vat_treatment'])
+                })._vuma_apply_vat_treatment(typed['vuma_vat_treatment'])
                 vat_applied = True
-            elif 'taxes_id' in vals and 'vuma_vat_treatment' not in vals:
+            elif 'taxes_id' in typed and 'vuma_vat_treatment' not in typed:
                 inferred = template._vuma_treatment_from_taxes()
                 if inferred and template.vuma_vat_treatment != inferred:
                     template.with_context(**{
                         SOLVE_CONTEXT_KEY: True,
                         COST_SYNC_CONTEXT_KEY: True,
                     }).write({'vuma_vat_treatment': inferred})
-            if 'vuma_cost_line_ids' in vals or 'vuma_costing_method' in vals:
-                provided = set(vals)
-                if 'list_price' in vals and not (provided & set(PRICING_FIELDS)):
+            if 'vuma_cost_line_ids' in typed or 'vuma_costing_method' in typed:
+                provided = set(typed)
+                if typed.get('list_price') and not (
+                        provided & set(PRICING_FIELDS)):
                     template._vuma_pricing_from_sales_price()
                     provided.add(template.vuma_pricing_driver)
                 template._vuma_sync_gross_cost(provided=provided)
             elif vat_applied:
                 template._compute_vuma_vat_percent()
-                if 'list_price' in vals and not (set(vals) & set(PRICING_FIELDS)):
+                if typed.get('list_price') and not (
+                        set(typed) & set(PRICING_FIELDS)):
                     template._vuma_pricing_from_sales_price()
                 else:
-                    template._vuma_solve_pricing(vals)
+                    template._vuma_solve_pricing(typed)
         return templates
 
     def write(self, vals):

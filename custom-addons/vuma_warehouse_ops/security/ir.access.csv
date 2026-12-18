@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,operation,domain
+access_receipt_issue_user,Receiving issue read,model_vuma_receipt_issue,base.group_user,r,
+access_receipt_issue_wh,Receiving issues,model_vuma_receipt_issue,group_vuma_warehouse_staff,crud,
+access_refund_request_user,Supplier refund request read,model_vuma_supplier_refund_request,base.group_user,r,
+access_refund_request_wh,Supplier refund requests,model_vuma_supplier_refund_request,group_vuma_warehouse_staff,crud,

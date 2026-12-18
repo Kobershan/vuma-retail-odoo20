@@ -85,57 +85,139 @@ class VumaMobileOrder(models.Model):
             int(payload.get("price_list_id") or 0)).exists()
         if not price_list:
             raise ValueError(_("Choose a price list."))
-        allowed = partner.vuma_allowed_price_list_ids
-        if allowed and price_list not in allowed:
-            raise ValueError(_(
-                "%(list)s is not allowed for %(customer)s.",
-                list=price_list.name, customer=partner.display_name))
+
+        def _check_price_list(candidate):
+            if not candidate:
+                return
+            if candidate.intercompany and not (
+                    partner._vuma_is_intercompany_group()
+                    if hasattr(partner, "_vuma_is_intercompany_group")
+                    else partner.category_id.filtered(
+                        lambda c: c == self.env.ref(
+                            "vuma_retail_ops.partner_category_intercompany",
+                            raise_if_not_found=False))):
+                raise ValueError(_(
+                    "%(list)s is reserved for our own intercompany stores.",
+                    list=candidate.name))
+            allowed = partner.vuma_allowed_price_list_ids
+            if allowed and candidate not in allowed:
+                raise ValueError(_(
+                    "%(list)s is not allowed for %(customer)s.",
+                    list=candidate.name, customer=partner.display_name))
+
+        _check_price_list(price_list)
+        cod_list = self.env.ref(
+            "vuma_retail_ops.price_list_cod", raise_if_not_found=False) \
+            or self.env["vuma.price.list"].search(
+                [("code", "=", "cod")], limit=1)
+        account_list = self.env.ref(
+            "vuma_retail_ops.price_list_account", raise_if_not_found=False) \
+            or self.env["vuma.price.list"].search(
+                [("code", "=", "account")], limit=1)
+        default_code = (price_list.code or "").lower()
+        default_mode = "cod" if default_code == "cod" else "account"
 
         lines = payload.get("lines") or []
         if not lines:
             raise ValueError(_("The tablet order has no lines."))
 
+        # The company scope the tablet was working when it queued this order.
+        # It can only ever NARROW the rep's real rights: unknown ids are
+        # dropped, so a stale tablet cannot capture across a company the user
+        # is not allowed in. The order's own home company is always part of
+        # the scope, because that is where the basket is booked.
+        scope = self.env.user.company_ids
+        scope_ids = []
+        for raw in payload.get("company_ids") or []:
+            try:
+                scope_ids.append(int(raw))
+            except (TypeError, ValueError):
+                continue
+        if scope_ids:
+            claimed = scope.filtered(lambda c: c.id in scope_ids)
+            if claimed:
+                scope = claimed
+        scope = scope | company
+
         commands = []
         response_lines = []
+        sources = set()
         for item in lines:
             product = self.env["product.product"].browse(
                 int(item.get("product_id") or 0)).exists()
             quantity = float(item.get("quantity") or 0.0)
             if not product or quantity <= 0:
                 continue
-            if product.company_id and product.company_id != company:
-                raise ValueError(_(
-                    "%(product)s belongs to another company.",
-                    product=product.display_name))
             if not product.sale_ok:
                 raise ValueError(_(
                     "%(product)s is not available for sale.",
                     product=product.display_name))
+            # Whose stock this line draws on: the owning company for a
+            # company-owned product, the order's company for shared goods.
+            # Every line states it, so the split never has to guess which
+            # company invoices, delivers and recognises the revenue.
+            source = product.company_id or company
+            if source not in scope:
+                raise ValueError(_(
+                    "%(product)s belongs to %(other)s. Switch the tablet to "
+                    "Both Companies to sell it together with %(home)s goods.",
+                    product=product.display_name,
+                    other=source.display_name,
+                    home=company.display_name))
+            sources.add(source.id)
             pack_line = self.env["vuma.product.pack.line"].browse(
                 int(item.get("pack_line_id") or 0)).exists()
             template = product.product_tmpl_id
             if pack_line and pack_line.template_id != template:
                 pack_line = self.env["vuma.product.pack.line"]
+            raw_mode = str(
+                item.get("price_mode") or item.get("pricing_mode") or ""
+            ).strip().lower()
+            if raw_mode in ("cod", "cash", "cash_cod"):
+                mode = "cod"
+                line_list = cod_list or price_list
+            elif raw_mode in ("account", "credit", "on_account"):
+                mode = "account"
+                line_list = account_list or price_list
+            else:
+                mode = default_mode
+                line_list = price_list
+            _check_price_list(line_list)
             price = self._mobile_unit_price(
-                template, price_list, quantity, pack_line)
+                template, line_list, quantity, pack_line)
             name_parts = [product.display_name]
             if pack_line:
                 name_parts.append("[%s]" % pack_line.name)
-            commands.append((0, 0, {
+            line_vals = {
                 "product_id": product.id,
                 "name": " ".join(name_parts),
                 "product_uom_qty": quantity,
                 "product_uom_id": product.uom_id.id,
                 "price_unit": price,
-            }))
+                "vuma_source_company_id": source.id,
+                "vuma_price_mode": mode,
+            }
+            if line_list:
+                line_vals["vuma_price_list_id"] = line_list.id
+            commands.append((0, 0, line_vals))
             response_lines.append({
                 "product_id": product.id,
                 "quantity": quantity,
                 "price_unit": price,
+                "price_mode": mode,
+                "price_list_id": line_list.id or None,
+                "price_list_name": line_list.name or "",
+                "price_list_code": line_list.code or "",
             })
 
         if not commands:
             raise ValueError(_("The tablet order has no valid lines."))
+
+        # Only a basket that really spans the two companies is a mixed quote.
+        # Flagging an ordinary single-company order would send it down the
+        # split path on confirm and produce an order for a company that has
+        # no lines at all.
+        mixed = len(sources) > 1
 
         order = self.env["sale.order"].with_company(company).with_user(
             self.user_id.id).create({
@@ -145,6 +227,7 @@ class VumaMobileOrder(models.Model):
                 "origin": "Vuma Android",
                 "client_order_ref": self.client_uuid,
                 "note": payload.get("note") or False,
+                "vuma_is_mixed_basket": mixed,
                 "order_line": commands,
             })
         return {
@@ -156,6 +239,9 @@ class VumaMobileOrder(models.Model):
             "amount_total": order.amount_total,
             "currency": order.currency_id.name,
             "company_id": company.id,
+            "vuma_is_mixed_basket": mixed,
+            "vuma_cod_amount": getattr(order, "vuma_cod_amount", 0.0),
+            "vuma_account_amount": getattr(order, "vuma_account_amount", 0.0),
             "lines": response_lines,
         }
 

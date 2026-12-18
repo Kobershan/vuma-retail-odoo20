@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Menu tile on the /vuma dashboard; the page itself re-checks groups. -->
+    <record id="action_vuma_import" model="ir.actions.act_url">
+        <field name="name">Data Import</field>
+        <field name="url">/vuma/import</field>
+        <field name="target">self</field>
+    </record>
+
+    <record id="menu_vuma_import" model="ir.ui.menu">
+        <field name="name">Data Import</field>
+        <field name="action" ref="action_vuma_import"/>
+        <field name="sequence">75</field>
+        <field name="group_ids" eval="[
+            (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+            (4, ref('vuma_retail_ops.group_vuma_owner')),
+            (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+            (4, ref('vuma_retail_ops.group_vuma_debtors')),
+            (4, ref('base.group_system'))
+        ]"/>
+    </record>
+</odoo>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_customer_form" model="ir.actions.report">
+        <field name="name">Signed Customer Form</field>
+        <field name="model">vuma.customer.form</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vuma_customer_engagement.report_customer_form</field>
+        <field name="print_report_name">'Signed Form - %s - rev %s' % (object.partner_id.name, object.revision)</field>
+        <field name="binding_model_id" ref="model_vuma_customer_form"/>
+        <field name="binding_type">report</field>
+    </record>
+    <template id="report_customer_form">
+        <t t-call="web.html_container">
+        <t t-foreach="docs" t-as="doc">
+        <t t-call="web.external_layout">
+            <div class="page">
+                <h2><span t-field="doc.template_id.name"/> — Revision <span t-field="doc.revision"/></h2>
+                <p>
+                    <strong>Customer:</strong> <span t-field="doc.partner_id.name"/><br/>
+                    <strong>Form reference:</strong> <span t-field="doc.name"/><br/>
+                    <strong>Status:</strong> <span t-field="doc.state"/>
+                </p>
+                <h4>Information Provided</h4>
+                <div t-out="doc.data_display_html"/>
+                <h4>Declaration</h4>
+                <div t-out="doc.declaration"/>
+                <div style="margin-top:24px;border:1px solid #999;padding:12px;page-break-inside:avoid;">
+                    <h4>Customer Signature</h4>
+                    <p t-if="doc.signature_image">
+                        <img t-att-src="image_data_uri(doc.signature_image)"
+                             style="max-height:110px;max-width:320px;"/>
+                    </p>
+                    <p>
+                        <strong>Signed by:</strong> <span t-field="doc.signed_by"/><br/>
+                        <strong>Signed on:</strong> <span t-field="doc.signed_on"/><br/>
+                        <strong>Document hash:</strong> <span t-field="doc.document_hash"/><br/>
+                        <strong>Amends:</strong> <span t-field="doc.previous_id.name"/>
+                    </p>
+                </div>
+                <p style="margin-top:16px;font-size:10px;color:#666;">
+                    This PDF is a copy of the signed digital form. The signature is bound to the
+                    document hash above. Any change requires a new signed revision.
+                </p>
+            </div>
+        </t>
+        </t>
+        </t>
+    </template>
+</odoo>

@@ -137,12 +137,14 @@ class VumaMobileApi(http.Controller):
     def _price_lists(self):
         lists = request.env["vuma.price.list"].sudo().search(
             [("active", "=", True)], order="sequence, id")
+        # Intercompany prices are reserved for our own group stores and are
+        # deliberately hidden from the tablet app.
         return [{
             "id": price_list.id,
             "name": price_list.name,
             "code": price_list.code or "",
             "intercompany": price_list.intercompany,
-        } for price_list in lists]
+        } for price_list in lists.filtered(lambda item: not item.intercompany)]
 
     def _user_payload(self):
         user = request.env.user
@@ -170,6 +172,12 @@ class VumaMobileApi(http.Controller):
                 groups["admin"], groups["sales_user"],
             )),
         }
+
+    def _app_role(self):
+        """Which Vuma app is calling (reps, office, dispatch, ...)."""
+        return (
+            request.httprequest.headers.get("X-Vuma-App") or ""
+        ).strip().lower()
 
     def _permissions(self):
         user = request.env.user
@@ -431,6 +439,13 @@ class VumaMobileApi(http.Controller):
             for variant in pack.product_ids:
                 pack_by_variant.setdefault(variant.id, pack)
 
+        # Cost and markup stay private.  Sales reps get pack sizes and
+        # pricing only, and the field-rep app never receives cost/markup even
+        # if the signed-in account also carries manager groups.
+        can_see_cost = (
+            self._permissions()["is_manager"]
+            and self._app_role() != "reps"
+        )
         products_payload = []
         for template in templates:
             rate = tax_rate(template)
@@ -462,17 +477,36 @@ class VumaMobileApi(http.Controller):
                     ],
                     "active": variant.active,
                 })
-            template_packs = [{
-                "id": pack.id,
-                "name": pack.name,
-                "pack_qty": _number(pack.pack_qty),
-                "pack_uom": pack.pack_uom_id.name,
-                "units_per_pack": _number(pack.units_per_pack),
-                "price": _number(pack.price),
-                "barcode": pack.barcode or "",
-                "sequence": pack.sequence,
-                "product_ids": pack.product_ids.ids,
-            } for pack in template.vuma_pack_line_ids]
+            template_packs = []
+            for pack in template.vuma_pack_line_ids:
+                pack_payload = {
+                    "id": pack.id,
+                    "name": pack.name,
+                    "pack_qty": _number(pack.pack_qty),
+                    "pack_uom": pack.pack_uom_id.name,
+                    "units_per_pack": _number(pack.units_per_pack),
+                    "price": _number(pack.price),
+                    "selling_ex_vat": _number(pack.vuma_selling_ex_vat),
+                    "selling_inc_vat": _number(pack.vuma_selling_inc_vat),
+                    "vat_percent": _number(pack.vat_percent),
+                    "current_selling_price": _number(
+                        pack.current_selling_price),
+                    "activate": pack.activate or "",
+                    "barcode": pack.barcode or "",
+                    "sequence": pack.sequence,
+                    "product_ids": pack.product_ids.ids,
+                }
+                # Cost and markup are confidential: only managers/owners get
+                # them from the API. Sales reps receive pack sizes and prices.
+                if can_see_cost:
+                    pack_payload.update({
+                        "landed_cost": _number(pack.landed_cost),
+                        "gross_profit_percent": _number(
+                            pack.gross_profit_percent),
+                        "markup_percent": _number(pack.vuma_markup_percent),
+                        "markup_value": _number(pack.vuma_markup_value),
+                    })
+                template_packs.append(pack_payload)
             template_prices = [{
                 "id": price.id,
                 "price_list_id": price.price_list_id.id,
@@ -485,7 +519,8 @@ class VumaMobileApi(http.Controller):
                 "units": _number(price.units),
                 "price_ex_vat": _number(price.vuma_selling_ex_vat),
                 "price_inc_vat": _number(price.vuma_selling_inc_vat),
-            } for price in template.vuma_price_line_ids]
+            } for price in template.vuma_price_line_ids
+                if not price.price_list_id.intercompany]
             company_stock = {}
             for variant in template_variants:
                 for row in variant["stock"]:
@@ -499,10 +534,16 @@ class VumaMobileApi(http.Controller):
                         row["quantity"]
                     company_stock[row["company_id"]]["reserved"] += \
                         row["reserved"]
-            products_payload.append({
+            product_payload = {
                 "id": template.id,
                 "name": template.name,
                 "code": template.default_code or "",
+                # Which trading company owns this line. The tablet needs it to
+                # tell a rep, before they tap Add, that a Siyaya DC product
+                # cannot go into a Trade Rite only basket -- and to label the
+                # catalogue when both companies are in scope.
+                "company_id": template.company_id.id or None,
+                "company_name": template.company_id.name or "",
                 "barcode": template.barcode or "",
                 "category": template.categ_id.name or "",
                 "department": (
@@ -535,7 +576,19 @@ class VumaMobileApi(http.Controller):
                 "total_stock": sum(
                     row["quantity"] for row in company_stock.values()),
                 "updated_at": template.write_date,
-            })
+            }
+            if can_see_cost:
+                landed = _number(template._vuma_nett_cost_value())
+                selling_ex = _number(template.vuma_selling_ex_vat)
+                product_payload.update({
+                    "landed_cost": landed,
+                    "gross_profit_percent": (
+                        (selling_ex - landed) / selling_ex * 100.0
+                        if selling_ex else 0.0),
+                    "markup_percent": _number(template.vuma_markup_percent),
+                    "markup_value": _number(template.vuma_markup_value),
+                })
+            products_payload.append(product_payload)
         return _json({
             "ok": True,
             "products": products_payload,
@@ -567,14 +620,19 @@ class VumaMobileApi(http.Controller):
             ("partner_id", "in", partner_ids),
             ("move_type", "in", ("out_invoice", "out_refund")),
             ("state", "=", "posted"),
+            # The feed is fetched with sudo(), so without this a rep would be
+            # handed invoices of companies their user is not even allowed in.
+            ("company_id", "in", company_ids),
             "|", ("invoice_date", ">=", cutoff),
             ("amount_residual", "!=", 0),
         ], order="invoice_date desc, id desc", limit=5000)
         orders = request.env["sale.order"].sudo().search([
             ("partner_id", "in", partner_ids),
+            ("company_id", "in", company_ids),
         ], order="date_order desc, id desc", limit=2500)
         pickings = request.env["stock.picking"].sudo().search([
             ("partner_id", "in", partner_ids),
+            ("company_id", "in", company_ids),
             ("state", "not in", ("done", "cancel")),
         ], order="scheduled_date, id", limit=1000)
 
@@ -591,6 +649,11 @@ class VumaMobileApi(http.Controller):
                 "total": _number(invoice.amount_total),
                 "residual": _number(invoice.amount_residual),
                 "currency": invoice.currency_id.name,
+                # Which trading company is owed this money. The tablet filters
+                # its own scope against this and settles Trade Rite and Siyaya
+                # DC invoices with one receipt.
+                "company_id": invoice.company_id.id or None,
+                "company_name": invoice.company_id.name or "",
                 "is_overdue": bool(
                     invoice.invoice_date_due
                     and invoice.invoice_date_due < today
@@ -615,6 +678,11 @@ class VumaMobileApi(http.Controller):
                 "scheduled_date": picking.scheduled_date,
                 "state": picking.state,
                 "origin": picking.origin or "",
+                "delivery_started": picking.vuma_delivery_started,
+                "duration_minutes": _number(
+                    picking.vuma_delivery_duration_minutes),
+                "duration_hours": _number(picking.vuma_delivery_duration_hours),
+                "pod_state": picking.vuma_pod_state or "",
             })
 
         customers_payload = []
@@ -686,6 +754,220 @@ class VumaMobileApi(http.Controller):
             "customers": customers_payload,
             "paging": paging,
         })
+
+    # ------------------------------------------------------- customers (edit)
+    def _customer_update_vals(self, partner, payload):
+        env = request.env
+        values = {}
+        text_map = {
+            "name": "name",
+            "email": "email",
+            "vat": "vat",
+            "street": "street",
+            "street2": "street2",
+            "city": "city",
+            "zip": "zip",
+            "comment": "comment",
+            "ref": "ref",
+            "website": "website",
+            "delivery_contact": "vuma_delivery_contact_name",
+            "delivery_phone": "vuma_delivery_contact_phone",
+            "delivery_window": "vuma_delivery_window",
+            "delivery_instructions": "vuma_delivery_instructions",
+            "delivery_street": "vuma_delivery_street",
+            "delivery_street2": "vuma_delivery_street2",
+            "delivery_city": "vuma_delivery_city",
+            "delivery_zip": "vuma_delivery_zip",
+            "delivery_building_name": "vuma_delivery_building_name",
+            "delivery_unit_number": "vuma_delivery_unit_number",
+        }
+        for key, field_name in text_map.items():
+            if key in payload and payload.get(key) is not None:
+                value = str(payload.get(key) or "").strip() \
+                    if key != "comment" and key != "delivery_instructions" \
+                    else str(payload.get(key) or "")
+                values[field_name] = value or False
+        phone = payload.get("phone")
+        if phone is None and payload.get("mobile") is not None:
+            phone = payload.get("mobile")
+        if phone is not None:
+            values["phone"] = str(phone or "").strip() or False
+        if "name" in values and not values["name"]:
+            raise ValueError("The customer name cannot be empty.")
+        if "email" in values and values["email"] and "@" not in values["email"]:
+            raise ValueError("Enter a valid email address.")
+        if "credit_limit" in payload and payload.get("credit_limit") not in (None, ""):
+            try:
+                limit = float(payload.get("credit_limit"))
+            except (TypeError, ValueError):
+                raise ValueError("Credit limit must be a number.")
+            if limit < 0:
+                raise ValueError("Credit limit cannot be negative.")
+            values["credit_limit"] = limit
+        # State / country names or database ids for the billing address.
+        country = partner.country_id
+        if payload.get("country_id"):
+            country = env["res.country"].sudo().browse(
+                _int(payload.get("country_id"))).exists()
+            if not country:
+                raise ValueError("The country does not exist.")
+        elif payload.get("country"):
+            found = env["res.country"].sudo().search([
+                "|", ("name", "ilike", str(payload.get("country"))),
+                ("code", "=", str(payload.get("country")).upper()),
+            ], limit=1)
+            if found:
+                country = found
+        if country and country != partner.country_id:
+            values["country_id"] = country.id
+        if payload.get("state_id"):
+            state = env["res.country.state"].sudo().browse(
+                _int(payload.get("state_id"))).exists()
+            if not state:
+                raise ValueError("The state/province does not exist.")
+            values["state_id"] = state.id
+        elif payload.get("state"):
+            domain = [("name", "ilike", str(payload.get("state")))]
+            if country:
+                domain.append(("country_id", "=", country.id))
+            state = env["res.country.state"].sudo().search(domain, limit=1)
+            if state:
+                values["state_id"] = state.id
+        delivery_country = partner.vuma_delivery_country_id
+        if payload.get("delivery_country_id"):
+            delivery_country = env["res.country"].sudo().browse(
+                _int(payload.get("delivery_country_id"))).exists()
+            if delivery_country:
+                values["vuma_delivery_country_id"] = delivery_country.id
+        elif payload.get("delivery_country"):
+            found = env["res.country"].sudo().search([
+                "|", ("name", "ilike", str(payload.get("delivery_country"))),
+                ("code", "=", str(payload.get("delivery_country")).upper()),
+            ], limit=1)
+            if found:
+                values["vuma_delivery_country_id"] = found.id
+                delivery_country = found
+        if payload.get("delivery_state_id"):
+            state = env["res.country.state"].sudo().browse(
+                _int(payload.get("delivery_state_id"))).exists()
+            if state:
+                values["vuma_delivery_state_id"] = state.id
+        elif payload.get("delivery_state"):
+            domain = [("name", "ilike", str(payload.get("delivery_state")))]
+            if delivery_country:
+                domain.append(("country_id", "=", delivery_country.id))
+            state = env["res.country.state"].sudo().search(domain, limit=1)
+            if state:
+                values["vuma_delivery_state_id"] = state.id
+        if payload.get("payment_term_id"):
+            term = env["account.payment.term"].sudo().browse(
+                _int(payload.get("payment_term_id"))).exists()
+            if term:
+                values["property_payment_term_id"] = term.id
+        elif payload.get("payment_term"):
+            term = env["account.payment.term"].sudo().search([
+                ("name", "ilike", str(payload.get("payment_term"))),
+            ], limit=1)
+            if term:
+                values["property_payment_term_id"] = term.id
+        return values
+
+    def _customer_edit_payload(self, partner):
+        return {
+            "id": partner.id,
+            "name": partner.name or "",
+            "display_name": partner.display_name or "",
+            "company_name": partner.commercial_company_name or "",
+            "phone": partner.phone or "",
+            "mobile": getattr(partner, "mobile", False) or partner.phone or "",
+            "email": partner.email or "",
+            "vat": partner.vat or "",
+            "street": partner.street or "",
+            "street2": partner.street2 or "",
+            "city": partner.city or "",
+            "zip": partner.zip or "",
+            "state": partner.state_id.name or "",
+            "country": partner.country_id.name or "",
+            "comment": partner.comment or "",
+            "credit_limit": _number(partner.credit_limit),
+            "payment_term": partner.property_payment_term_id.name or "",
+            "delivery_contact": partner.vuma_delivery_contact_name or "",
+            "delivery_phone": partner.vuma_delivery_contact_phone or "",
+            "delivery_window": partner.vuma_delivery_window or "",
+            "delivery_instructions": partner.vuma_delivery_instructions or "",
+            "delivery_street": partner.vuma_delivery_street or "",
+            "delivery_street2": partner.vuma_delivery_street2 or "",
+            "delivery_city": partner.vuma_delivery_city or "",
+            "delivery_zip": partner.vuma_delivery_zip or "",
+            "active": partner.active,
+            "updated_at": partner.write_date,
+        }
+
+    def _update_customer(self, partner_id, payload):
+        permissions = self._permissions()
+        user = request.env.user
+        if not (permissions["is_manager"] or permissions["can_order"]
+                or user.has_group("vuma_retail_ops.group_vuma_sales_rep")):
+            return _json({
+                "ok": False,
+                "error": "This account may not update customers.",
+            }, 403)
+        if not partner_id and isinstance(payload, dict):
+            partner_id = payload.get("customer_id") or payload.get("partner_id") \
+                or payload.get("id")
+        partner = request.env["res.partner"].sudo().browse(
+            _int(partner_id)).exists()
+        if not partner or partner.customer_rank <= 0:
+            return _json({
+                "ok": False,
+                "error": "Customer not found.",
+            }, 404)
+        if partner.company_id and partner.company_id.id not in self._company_ids() \
+                and not permissions["is_manager"]:
+            return _json({
+                "ok": False,
+                "error": "This customer belongs to another company.",
+            }, 403)
+        try:
+            values = self._customer_update_vals(partner, payload or {})
+        except ValueError as exc:
+            return _json({"ok": False, "error": str(exc)}, 400)
+        if not values:
+            return _json({
+                "ok": False,
+                "error": "No customer fields were supplied.",
+            }, 400)
+        try:
+            # Keep the explicit company scope when writing from sudo, so
+            # multi-company record rules still see the right companies.
+            partner.with_company(partner.company_id or request.env.company) \
+                .write(values)
+        except (UserError, ValidationError, AccessError) as exc:
+            return _json({
+                "ok": False,
+                "error": exc.args[0] if exc.args else str(exc),
+            }, 400)
+        partner.invalidate_recordset()
+        return _json({
+            "ok": True,
+            "customer": self._customer_edit_payload(partner),
+        })
+
+    @http.route("/vuma/mobile/customers/update", type="http", auth="public",
+                methods=["POST", "PUT"], csrf=False)
+    def customer_update(self, **kwargs):
+        auth_error = self._require_user()
+        if auth_error:
+            return auth_error
+        return self._update_customer(None, self._payload())
+
+    @http.route("/vuma/mobile/customers/<int:partner_id>", type="http",
+                auth="public", methods=["POST", "PUT"], csrf=False)
+    def customer_update_by_id(self, partner_id=None, **kwargs):
+        auth_error = self._require_user()
+        if auth_error:
+            return auth_error
+        return self._update_customer(partner_id, self._payload())
 
     # ---------------------------------------------------------------- orders
     @http.route("/vuma/mobile/orders", type="http", auth="public",
@@ -819,10 +1101,335 @@ class VumaMobileApi(http.Controller):
             "order": result,
         })
 
+    # ------------------------------------------------- signature & locations
+    def _can_act_on_picking(self, picking):
+        user = request.env.user
+        permissions = self._permissions()
+        return bool(
+            permissions["is_manager"] or permissions["can_order"]
+            or user.has_group("vuma_retail_ops.group_vuma_driver")
+            or user.has_group("vuma_retail_ops.group_vuma_sales_rep")
+            or picking.user_id == user
+            or (picking.vuma_trip_id
+                and picking.vuma_trip_id.driver_id == user))
+
+    @http.route([
+        "/vuma/mobile/signature",
+        "/vuma/mobile/pod/signature",
+        "/vuma/mobile/deliveries/<int:picking_id>/signature",
+    ], type="http", auth="public", methods=["POST"], csrf=False)
+    def signature(self, picking_id=None, **kwargs):
+        auth_error = self._require_user()
+        if auth_error:
+            return auth_error
+        payload = self._payload()
+        picking_id = picking_id or payload.get("picking_id") \
+            or payload.get("delivery_id") or payload.get("id")
+        invoice = request.env["account.move"].sudo().browse(
+            _int(payload.get("invoice_id"))).exists()
+        picking = request.env["stock.picking"].sudo().browse(
+            _int(picking_id)).exists()
+        if not picking and invoice and invoice.move_type == "out_invoice":
+            # Signing on the tablet from an invoice modal: use the delivery
+            # that shipped the invoice, or record the signature on the invoice.
+            related_pickings = invoice.invoice_line_ids.sale_line_ids.order_id \
+                .picking_ids.filtered(
+                    lambda p: p.picking_type_code == "outgoing"
+                    and p.state not in ("cancel",))
+            picking = related_pickings[:1]
+            if not picking:
+                partner = invoice.partner_id
+                if partner.company_id and partner.company_id.id not in \
+                        self._company_ids():
+                    return _json({
+                        "ok": False,
+                        "error": _("You may not sign this invoice."),
+                    }, 403)
+                signature = payload.get("signature") or \
+                    payload.get("signature_base64") or ""
+                if isinstance(signature, str) and signature.startswith("data:"):
+                    signature = signature.split(",", 1)[-1]
+                name = (payload.get("name") or payload.get("received_by")
+                        or partner.name or "").strip()
+                if not signature.strip() or not name:
+                    return _json({
+                        "ok": False,
+                        "error": _("The signature and signer name are required."),
+                    }, 400)
+                try:
+                    if "signature" in invoice._fields:
+                        invoice.write({
+                            "signature": signature,
+                            "signed_by": name,
+                            "signed_on": fields.Datetime.now(),
+                            "signature_requested": False,
+                        })
+                    else:
+                        invoice.message_post(body=_(
+                            "Customer signature captured by %s.", name))
+                except (UserError, ValidationError, AccessError) as exc:
+                    return _json({
+                        "ok": False,
+                        "error": exc.args[0] if exc.args else str(exc),
+                    }, 400)
+                email_to = (payload.get("email") or payload.get("email_to")
+                            or partner.email or "").strip()
+                emailed = False
+                email_error = ""
+                if payload.get("send_email") is not False and email_to:
+                    try:
+                        template = request.env.ref(
+                            "account.email_template_edi_invoice",
+                            raise_if_not_found=False)
+                        if template:
+                            mail_id = template.send_mail(
+                                invoice.id, force_send=False)
+                            mail = request.env["mail.mail"].sudo().browse(mail_id)
+                            mail.write({
+                                "email_to": email_to,
+                                "email_from": invoice.company_id.email
+                                or request.env.user.email or False,
+                            })
+                            emailed = True
+                    except Exception as exc:  # noqa: BLE001
+                        _logger.exception("Could not email signed invoice")
+                        email_error = str(exc)
+                return _json({
+                    "ok": True,
+                    "invoice_id": invoice.id,
+                    "delivery": invoice.name,
+                    "signature_saved": True,
+                    "signed_by": name,
+                    "signed_on": fields.Datetime.now(),
+                    "emailed": emailed,
+                    "email_to": email_to,
+                    "email_error": email_error,
+                })
+        if not picking:
+            return _json({
+                "ok": False,
+                "error": _("The delivery was not found."),
+            }, 404)
+        if not self._can_act_on_picking(picking):
+            return _json({
+                "ok": False,
+                "error": _("You may not capture a signature for this delivery."),
+            }, 403)
+        signature = payload.get("signature") or payload.get("signature_base64") or ""
+        if isinstance(signature, str) and signature.startswith("data:"):
+            signature = signature.split(",", 1)[-1]
+        if not (signature or "").strip():
+            return _json({
+                "ok": False,
+                "error": _("The customer signature is required."),
+            }, 400)
+        photo = payload.get("photo") or ""
+        if isinstance(photo, str) and photo.startswith("data:"):
+            photo = photo.split(",", 1)[-1]
+        name = (payload.get("name") or payload.get("received_by")
+                or picking.vuma_pod_name or picking.partner_id.name or "").strip()
+        if not name:
+            return _json({
+                "ok": False,
+                "error": _("The name of the person receiving the goods is required."),
+            }, 400)
+        try:
+            picking.sudo().action_vuma_capture_pod({
+                "name": name,
+                "signature": signature,
+                "photo": photo or False,
+                "id_number": payload.get("id_number") or "",
+                "damage": bool(payload.get("damage")),
+                "latitude": payload.get("latitude") or 0.0,
+                "longitude": payload.get("longitude") or 0.0,
+                "notes": payload.get("notes") or "",
+                "result": payload.get("result") or "full",
+            })
+        except (UserError, ValidationError, AccessError) as exc:
+            return _json({
+                "ok": False,
+                "error": exc.args[0] if exc.args else str(exc),
+            }, 400)
+        emailed = False
+        email_error = ""
+        email_to = (payload.get("email") or payload.get("email_to")
+                    or picking.partner_id.email or "").strip()
+        send_email = payload.get("send_email")
+        if send_email is None:
+            send_email = True
+        if send_email and email_to:
+            try:
+                template = request.env.ref(
+                    "vuma_retail_ops.mail_template_pod",
+                    raise_if_not_found=False)
+                if template:
+                    if picking.partner_id.email == email_to:
+                        picking.sudo().action_vuma_email_pod()
+                        mailed = request.env["mail.mail"].sudo().search([
+                            ("model", "=", "stock.picking"),
+                            ("res_id", "=", picking.id),
+                        ], order="id desc", limit=1)
+                        emailed = bool(mailed)
+                    else:
+                        mail_id = template.send_mail(
+                            picking.id, force_send=False)
+                        mail = request.env["mail.mail"].sudo().browse(mail_id)
+                        mail.write({
+                            "email_to": email_to,
+                            "email_from": picking.company_id.email
+                            or request.env.user.email or False,
+                        })
+                        emailed = True
+            except Exception as exc:  # noqa: BLE001 - signature still saved
+                _logger.exception("Could not email POD signature")
+                email_error = str(exc)
+        if send_email and not email_to:
+            email_error = _("The customer has no email address.")
+        return _json({
+            "ok": True,
+            "picking_id": picking.id,
+            "delivery": picking.name,
+            "pod_state": picking.vuma_pod_state,
+            "signed_by": picking.vuma_pod_name,
+            "signed_on": picking.vuma_pod_signed_on,
+            "signature_saved": bool(picking.vuma_pod_signature),
+            "emailed": emailed,
+            "email_to": email_to,
+            "email_error": email_error,
+        })
+
+    @http.route("/vuma/mobile/deliveries/<int:picking_id>/start", type="http",
+                auth="public", methods=["POST"], csrf=False)
+    def delivery_start(self, picking_id=None, **kwargs):
+        auth_error = self._require_user()
+        if auth_error:
+            return auth_error
+        picking = request.env["stock.picking"].sudo().browse(
+            _int(picking_id)).exists()
+        if not picking:
+            return _json({
+                "ok": False,
+                "error": _("The delivery was not found."),
+            }, 404)
+        if not self._can_act_on_picking(picking) \
+                and picking.vuma_trip_id \
+                and picking.vuma_trip_id.driver_id != request.env.user:
+            return _json({
+                "ok": False,
+                "error": _("You may not start this delivery."),
+            }, 403)
+        try:
+            picking.sudo().action_vuma_start_delivery()
+        except (UserError, AccessError) as exc:
+            return _json({
+                "ok": False,
+                "error": exc.args[0] if exc.args else str(exc),
+            }, 400)
+        return _json({
+            "ok": True,
+            "picking_id": picking.id,
+            "delivery": picking.name,
+            "delivery_started": picking.vuma_delivery_started,
+            "duration_minutes": picking.vuma_delivery_duration_minutes,
+            "duration_hours": picking.vuma_delivery_duration_hours,
+        })
+
+    @http.route(["/vuma/mobile/location", "/vuma/mobile/locations"],
+                type="http", auth="public", methods=["GET", "POST"], csrf=False)
+    def location(self, **kwargs):
+        auth_error = self._require_user()
+        if auth_error:
+            return auth_error
+        Location = request.env["vuma.staff.location"].sudo()
+        if request.httprequest.method == "POST":
+            payload = self._payload()
+            try:
+                ping = Location._vuma_record_ping(
+                    user=request.env.user,
+                    vals=dict(payload, source=payload.get("source") or "android"))
+            except AccessError as exc:
+                return _json({
+                    "ok": False,
+                    "error": exc.args[0] if exc.args else str(exc),
+                }, 403)
+            except (UserError, ValidationError, ValueError) as exc:
+                return _json({
+                    "ok": False,
+                    "error": exc.args[0] if exc.args else str(exc),
+                }, 400)
+            return _json({
+                "ok": True,
+                "location": {
+                    "id": ping.id,
+                    "user_id": ping.user_id.id,
+                    "user_name": ping.user_id.name,
+                    "trip_id": ping.trip_id.id or None,
+                    "picking_id": ping.picking_id.id or None,
+                    "latitude": ping.latitude,
+                    "longitude": ping.longitude,
+                    "accuracy": ping.accuracy,
+                    "speed": ping.speed,
+                    "heading": ping.heading,
+                    "recorded_at": ping.recorded_at,
+                    "source": ping.source,
+                },
+            })
+        permissions = self._permissions()
+        domain = [("company_id", "in", self._company_ids())]
+        if not permissions["is_manager"]:
+            domain.append(("user_id", "=", request.env.user.id))
+        elif kwargs.get("user_id"):
+            domain.append(("user_id", "=", _int(kwargs.get("user_id"))))
+        if kwargs.get("trip_id"):
+            domain.append(("trip_id", "=", _int(kwargs.get("trip_id"))))
+        if kwargs.get("picking_id"):
+            domain.append(("picking_id", "=", _int(kwargs.get("picking_id"))))
+        limit = min(200, max(1, _int(kwargs.get("limit"), 50)))
+        pings = Location.search(
+            domain, order="recorded_at desc, id desc", limit=limit)
+        locations = [{
+            "id": ping.id,
+            "user_id": ping.user_id.id,
+            "user_name": ping.user_id.name,
+            "trip_id": ping.trip_id.id or None,
+            "picking_id": ping.picking_id.id or None,
+            "latitude": ping.latitude,
+            "longitude": ping.longitude,
+            "accuracy": ping.accuracy,
+            "speed": ping.speed,
+            "heading": ping.heading,
+            "recorded_at": ping.recorded_at,
+            "source": ping.source,
+            "company_id": ping.company_id.id,
+        } for ping in pings]
+        latest_users = []
+        seen = set()
+        for ping in pings:
+            if ping.user_id.id in seen:
+                continue
+            seen.add(ping.user_id.id)
+            latest_users.append({
+                "id": ping.user_id.id,
+                "name": ping.user_id.name,
+                "latitude": ping.user_id.vuma_last_latitude,
+                "longitude": ping.user_id.vuma_last_longitude,
+                "accuracy": ping.user_id.vuma_last_location_accuracy,
+                "last_seen": ping.user_id.vuma_last_location_at,
+                "trip_id": ping.trip_id.id or None,
+            })
+        return _json({
+            "ok": True,
+            "locations": locations,
+            "latest_users": latest_users,
+        })
+
     # -------------------------------------------------------------- actions
     #: Field actions the mobile app is allowed to raise.  Everything else
     #: stays behind the browser field app, which has its own screens.
-    ALLOWED_ACTIONS = ("collection", "credit")
+    ALLOWED_ACTIONS = (
+        "collection", "credit", "location", "signature",
+        "delivery_start",
+    )
 
     @http.route("/vuma/mobile/actions", type="http", auth="public",
                 methods=["GET", "POST"], csrf=False)
@@ -833,6 +1440,54 @@ class VumaMobileApi(http.Controller):
         if request.httprequest.method == "GET":
             return self._list_actions()
         return self._run_actions()
+
+    @http.route("/vuma/mobile/field/trips", type="http", auth="public",
+                methods=["GET"], csrf=False)
+    def field_trips(self, **kwargs):
+        auth_error = self._require_user()
+        if auth_error:
+            return auth_error
+        user = request.env.user
+        manager = (
+            user.has_group("vuma_retail_ops.group_vuma_ops_manager")
+            or user.has_group("vuma_retail_ops.group_vuma_owner")
+            or user.has_group("base.group_system")
+        )
+        domain = [
+            ("company_id", "in", self._company_ids()),
+            ("state", "not in", ("closed", "cancelled")),
+            ("date", ">=", fields.Date.context_today(user) - timedelta(days=7)),
+        ]
+        if not manager:
+            domain.append(("driver_id", "=", user.id))
+        trips = request.env["vuma.delivery.trip"].sudo().search(
+            domain, order="date desc, id desc", limit=50)
+        payload = []
+        for trip in trips:
+            payload.append({
+                "id": trip.id,
+                "name": trip.name,
+                "date": trip.date,
+                "town": trip.town or "",
+                "state": trip.state,
+                "driver": trip.driver_id.name or "",
+                "picking_count": trip.picking_count,
+                "pod_pending_count": trip.pod_pending_count,
+                "pickings": [{
+                    "id": picking.id,
+                    "name": picking.name,
+                    "partner": picking.partner_id.display_name or "",
+                    "address": ", ".join(filter(None, [
+                        picking.partner_id.street,
+                        picking.partner_id.city,
+                        picking.partner_id.zip,
+                    ])),
+                    "state": picking.state,
+                    "pod_state": picking.vuma_pod_state,
+                    "delivery_result": picking.vuma_delivery_result,
+                } for picking in trip.picking_ids],
+            })
+        return _json({"ok": True, "trips": payload})
 
     def _list_actions(self):
         """Recent field actions raised by this user, for support and retry."""

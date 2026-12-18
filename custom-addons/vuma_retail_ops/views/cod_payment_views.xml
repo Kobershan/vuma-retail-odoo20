@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_sale_order_form_vuma_price_mode" model="ir.ui.view">
+        <field name="name">sale.order.form.vuma.price.mode</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list[@name='sol_list']/column[@name='product_and_description']" position="after">
+                <field name="vuma_price_mode" optional="show"/>
+                <field name="vuma_price_list_id" optional="hide"
+                       domain="[('active', '=', True)]"
+                       options="{'no_create': True}"/>
+                <field name="vuma_cod_removed" optional="hide"/>
+            </xpath>
+            <xpath expr="//header" position="inside">
+                <button name="action_vuma_remove_unpaid_cod_lines"
+                        string="Remove Unpaid COD Lines" type="object"
+                        invisible="not vuma_cod_amount"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="COD &amp; Account" name="vuma_price_mode">
+                    <group>
+                        <group>
+                            <field name="vuma_cod_amount"/>
+                            <field name="vuma_account_amount"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        Each order line is priced and settled as either Account
+                        or COD (cash). COD items must be paid before delivery.
+                    </p>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_move_form_vuma_cod_offset" model="ir.ui.view">
+        <field name="name">account.move.form.vuma.cod.offset</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_vuma_offset_cod_cash"
+                        string="Offset COD by Cash" type="object"
+                        class="btn-primary"
+                        invisible="move_type != 'out_invoice' or vuma_cod_outstanding &lt;= 0"/>
+                <button name="action_vuma_remove_cod_lines"
+                        string="Remove Unpaid COD" type="object"
+                        class="btn-secondary"
+                        invisible="move_type != 'out_invoice' or vuma_cod_outstanding &lt;= 0"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="COD &amp; Account" name="vuma_cod_offset"
+                      invisible="move_type != 'out_invoice'">
+                    <group>
+                        <group>
+                            <field name="vuma_cod_amount" readonly="1"/>
+                            <field name="vuma_account_amount" readonly="1"/>
+                            <field name="vuma_cod_paid" readonly="1"/>
+                            <field name="vuma_cod_outstanding" readonly="1"/>
+                            <field name="vuma_cod_removed" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="vuma_cod_offset_done" readonly="1"/>
+                            <field name="vuma_cod_offset_journal_id"
+                                   invisible="vuma_cod_offset_done"/>
+                            <field name="vuma_cod_cash_receipt_id" readonly="1"/>
+                            <field name="vuma_cod_cash_payment_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        Use <b>Offset COD by Cash</b> to record a cash payment
+                        for the COD part of this invoice. If the COD items are
+                        not paid, use <b>Remove Unpaid COD</b> to take them off
+                        the invoice and stop them being delivered; only account
+                        items will be sent.
+                    </p>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_move_tree_vuma_cod" model="ir.ui.view">
+        <field name="name">account.move.list.vuma.cod</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="inside">
+                <field name="vuma_cod_amount" optional="hide"/>
+                <field name="vuma_cod_outstanding" optional="hide"/>
+                <field name="vuma_cod_paid" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

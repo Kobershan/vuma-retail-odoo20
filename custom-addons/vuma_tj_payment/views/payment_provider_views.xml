@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="payment_provider_form_tj" model="ir.ui.view">
+        <field name="name">Transaction Junction Provider Form</field>
+        <field name="model">payment.provider</field>
+        <field name="inherit_id" ref="payment.payment_provider_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='provider_credentials']" position="inside">
+                <group name="tj_credentials" string="Transaction Junction" invisible="code != 'tj'">
+                    <field string="TJ API Base URL" name="tj_base_url" invisible="not is_live"/>
+                    <field string="TJ Client ID" name="tj_client_id" invisible="not is_live"/>
+                    <field string="TJ Client Secret" name="tj_client_secret" invisible="not is_live" widget="password"/>
+                    <field string="TJ Merchant ID" name="tj_merchant_id" invisible="not is_live"/>
+                    <field string="TJ Store ID" name="tj_store_id" invisible="not is_live"/>
+                    <field string="TJ Webhook Secret" name="tj_webhook_secret" invisible="not is_live"/>
+                    <field string="TJ POS API URL" name="tj_pos_api_url" invisible="not is_live"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

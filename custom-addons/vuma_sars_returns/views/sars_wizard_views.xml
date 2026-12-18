@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_sars_generate_wizard" model="ir.ui.view">
+        <field name="name">vuma.sars.generate.wizard.form</field>
+        <field name="model">vuma.sars.generate.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Generate SARS Calendar">
+                <group>
+                    <group>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                        <field name="year"/>
+                    </group>
+                    <group>
+                        <field name="include_vat"/>
+                        <field name="vat_frequency" invisible="not include_vat"/>
+                    </group>
+                </group>
+                <group string="Other Obligations">
+                    <field name="include_emp201"/>
+                    <field name="include_emp501"/>
+                    <field name="include_irp6"/>
+                    <field name="include_itr14"/>
+                    <field name="include_cipc"/>
+                </group>
+                <footer>
+                    <button name="action_generate" string="Generate Calendar"
+                            type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_sars_generate_wizard" model="ir.actions.act_window">
+        <field name="name">Generate SARS Calendar</field>
+        <field name="res_model">vuma.sars.generate.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="menu_sars_generate" name="Generate SARS Calendar"
+              parent="menu_sars_root" action="action_sars_generate_wizard" sequence="5"/>
+</odoo>

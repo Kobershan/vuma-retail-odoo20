@@ -88,6 +88,27 @@ PRICING_TRIGGER_FIELDS = PRICING_FIELDS + COST_FIELDS + (
 #: to solve them all over again.
 SOLVE_CONTEXT_KEY = 'vuma_pricing_solved'
 
+#: Carries the keys the caller sent to product.product.create through to the
+#: template create it delegates to, one frozenset per template still to make.
+TYPED_VALS_CONTEXT_KEY = 'vuma_typed_template_vals'
+
+
+class ProductProduct(models.Model):
+    _inherit = 'product.product'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        # product.product.create completes every template field with its ORM
+        # default before handing the template its values, so the template
+        # create cannot tell a typed figure from a defaulted one.  Carry the
+        # caller's own keys along for the ones without a template yet.
+        supplied = tuple(
+            frozenset(vals) for vals in vals_list
+            if not vals.get('product_tmpl_id'))
+        return super(ProductProduct, self.with_context(**{
+            TYPED_VALS_CONTEXT_KEY: supplied,
+        })).create(vals_list)
+
 
 class ProductTemplate(models.Model):
     _inherit = 'product.template'
@@ -376,6 +397,9 @@ class ProductTemplate(models.Model):
         arithmetic.
         """
         provided = set(provided)
+        force_zero = bool(
+            provided & set(PRICING_FIELDS + COST_FIELDS
+                           + ('vuma_cost_line_ids',)))
         for template in self:
             driver = template.vuma_pricing_driver or 'vuma_markup_percent'
             solution = template._vuma_pricing_solution(driver)
@@ -398,23 +422,29 @@ class ProductTemplate(models.Model):
                     if name in values else template[name])
                 for name in PRICING_FIELDS
             }
-            values.update(template._vuma_price_write_back(figures))
+            values.update(template._vuma_price_write_back(
+                figures, force_zero=force_zero))
             if values:
                 template.with_context(**{
                     SOLVE_CONTEXT_KEY: True,
                 }).write(values)
         return True
 
-    def _vuma_price_write_back(self, figures):
-        """Feed the solved numbers into Odoo's own price fields."""
+    def _vuma_price_write_back(self, figures, force_zero=False):
+        """Feed the solved numbers into Odoo's own price fields.
+
+        ``force_zero`` lets an explicit pricing or cost change write a zero
+        through: when the cost is cleared the Sales Price and Cost must follow
+        it down instead of keeping the last non-zero value.
+        """
         self.ensure_one()
         values = {}
         sales_price = self._vuma_sales_price_value(figures)
-        if sales_price and float_compare(
+        if (sales_price or force_zero) and float_compare(
                 self.list_price, sales_price, precision_digits=6):
             values['list_price'] = sales_price
         cost = self._vuma_cost_value()
-        if cost and float_compare(
+        if (cost or force_zero) and float_compare(
                 self.standard_price, cost, precision_digits=6):
             values['standard_price'] = cost
         return values
@@ -441,6 +471,27 @@ class ProductTemplate(models.Model):
             })
             template._vuma_solve_pricing({driver})
         return followed
+
+    @api.model
+    def _vuma_typed_vals_list(self, vals_list):
+        """The parts of ``vals_list`` the caller really sent.
+
+        A direct ``product.template.create`` receives exactly the caller's
+        own keys.  Through ``product.product.create`` the ORM has already
+        filled every template field with its default, so a plain item
+        carrying only a Sales Price arrives with all four pricing figures
+        present at 0.0 and Price Source on its default; taken as typed,
+        those zeros pin the item at zero and its price is written back as
+        R0.00.  The product create carries the caller's keys in the context
+        for that case.
+        """
+        supplied = self.env.context.get(TYPED_VALS_CONTEXT_KEY)
+        if supplied is None:
+            return [dict(vals) for vals in vals_list]
+        return [
+            {name: vals[name] for name in keys if name in vals}
+            for vals, keys in zip(vals_list, supplied)
+        ]
 
     @api.model
     def _vuma_pricing_driver_from_vals(self, vals):
@@ -490,26 +541,27 @@ class ProductTemplate(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        for vals in vals_list:
-            driver = self._vuma_pricing_driver_from_vals(vals)
+        typed_list = self._vuma_typed_vals_list(vals_list)
+        for vals, typed in zip(vals_list, typed_list):
+            driver = self._vuma_pricing_driver_from_vals(typed)
             if driver:
                 vals['vuma_pricing_driver'] = driver
         templates = super().create(vals_list)
-        for template, vals in zip(templates, vals_list):
-            if any(name in vals for name in (
+        for template, typed in zip(templates, typed_list):
+            if any(name in typed for name in (
                     'vuma_gross_cost',
                     'vuma_import_duty_percent',
                     'vuma_import_duty_cost')):
-                template._vuma_sync_import_duty_from_percent(vals)
+                template._vuma_sync_import_duty_from_percent(typed)
                 template._compute_vuma_nett_cost()
-            if any(name in vals for name in PRICING_FIELDS):
-                template._vuma_solve_pricing(vals)
-            elif 'list_price' in vals:
+            if any(name in typed for name in PRICING_FIELDS):
+                template._vuma_solve_pricing(typed)
+            elif typed.get('list_price'):
                 # A price arriving with the item is the pin, so the costs
                 # that came with it are worked out from it, not over it.
                 template._vuma_pricing_from_sales_price()
-            elif any(name in vals for name in PRICING_TRIGGER_FIELDS):
-                template._vuma_solve_pricing(vals)
+            elif any(name in typed for name in PRICING_TRIGGER_FIELDS):
+                template._vuma_solve_pricing(typed)
         return templates
 
     # ------------------------------------------------------------- onchange

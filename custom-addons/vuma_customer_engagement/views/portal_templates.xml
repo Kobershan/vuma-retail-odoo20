@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="portal_form_sign" name="Sign Customer Form">
+        <t t-call="web.layout">
+            <t t-set="title">Sign <t t-out="form.template_id.name"/></t>
+            <div class="container" style="max-width:860px;padding:24px 16px;">
+                <h1><span t-out="form.template_id.name"/></h1>
+                <p><strong>Customer:</strong> <span t-out="form.partner_id.name"/> &#160;
+                   <strong>Revision:</strong> <span t-out="form.revision"/></p>
+                <div t-if="error" class="alert alert-danger" role="alert" t-out="error"/>
+                <form method="post" id="vuma_sign_form">
+                    <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+                    <div class="mb-3" t-foreach="fields" t-as="f">
+                        <label class="form-label" t-att-for="'f_' + f['name']">
+                            <t t-out="f.get('label', f['name'])"/>
+                            <span t-if="f.get('required')">*</span>
+                        </label>
+                        <t t-if="f.get('type') == 'textarea'">
+                            <textarea class="form-control" rows="3" t-att-name="f['name']"
+                                      t-att-required="f.get('required') or None"
+                                      t-out="data.get(f['name'], '')"/>
+                        </t>
+                        <t t-elif="f.get('type') == 'select'">
+                            <select class="form-select" t-att-name="f['name']"
+                                    t-att-required="f.get('required') or None">
+                                <option value="">Choose…</option>
+                                <option t-foreach="f.get('options', [])" t-as="opt" t-att-value="opt"
+                                        t-att-selected="data.get(f['name']) == opt"><t t-out="opt"/></option>
+                            </select>
+                        </t>
+                        <t t-elif="f.get('type') == 'checkbox'">
+                            <input type="checkbox" class="form-check-input" t-att-name="f['name']"
+                                   t-att-checked="data.get(f['name']) or None"/>
+                        </t>
+                        <t t-else="">
+                            <input class="form-control" t-att-type="f.get('type') if f.get('type') in ('email','number','date','tel') else 'text'"
+                                   t-att-name="f['name']" t-att-required="f.get('required') or None"
+                                   t-att-value="data.get(f['name'], '')"/>
+                        </t>
+                    </div>
+                    <hr/>
+                    <div class="mb-3" t-out="form.declaration"/>
+                    <div class="mb-3">
+                        <label class="form-label" for="signer_name">Full name of authorised signer *</label>
+                        <input class="form-control" id="signer_name" name="name" required="required"
+                               t-att-value="form.signed_by or ''"/>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="signer_email">Email address (for your signed copy)</label>
+                        <input class="form-control" id="signer_email" name="email" type="email"
+                               t-att-value="form.signed_by_email or form.partner_id.email or ''"/>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Signature *</label>
+                        <canvas id="sig_pad" width="700" height="200"
+                                style="width:100%;max-width:700px;height:200px;border:1px solid #555;background:#fff;touch-action:none;"></canvas>
+                        <input type="hidden" name="signature" id="signature_data"/>
+                        <div><button type="button" class="btn btn-link" id="sig_clear">Clear signature</button></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-lg">Sign &amp; Accept</button>
+                </form>
+            </div>
+            <script type="text/javascript">
+                (function () {
+                    var canvas = document.getElementById('sig_pad');
+                    var input = document.getElementById('signature_data');
+                    var drawing = false;
+                    function pos(ev) {
+                        var r = canvas.getBoundingClientRect();
+                        var t = ev.touches ? ev.touches[0] : ev;
+                        return [(t.clientX - r.left) * canvas.width / r.width,
+                                (t.clientY - r.top) * canvas.height / r.height];
+                    }
+                    function start(ev) { drawing = true; var p = pos(ev); canvas.getContext('2d').beginPath(); canvas.getContext('2d').moveTo(p[0], p[1]); ev.preventDefault(); }
+                    function move(ev) { if (!drawing) return; var p = pos(ev); var c = canvas.getContext('2d'); c.lineWidth = 2.5; c.lineCap = 'round'; c.strokeStyle = '#111'; c.lineTo(p[0], p[1]); c.stroke(); input.value = canvas.toDataURL('image/png'); ev.preventDefault(); }
+                    function stop() { drawing = false; input.value = canvas.toDataURL('image/png'); }
+                    canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move);
+                    window.addEventListener('mouseup', stop);
+                    canvas.addEventListener('touchstart', start, {passive: false});
+                    canvas.addEventListener('touchmove', move, {passive: false});
+                    canvas.addEventListener('touchend', stop);
+                    document.getElementById('sig_clear').addEventListener('click', function () {
+                        canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height); input.value = '';
+                    });
+                    document.getElementById('vuma_sign_form').addEventListener('submit', function (ev) {
+                        if (!input.value) { ev.preventDefault(); alert('Please draw your signature before submitting.'); }
+                    });
+                })();
+            </script>
+        </t>
+    </template>
+
+    <template id="portal_form_signed" name="Signed Customer Form">
+        <t t-call="web.layout">
+            <t t-set="title">Signed <t t-out="form.template_id.name"/></t>
+            <div class="container" style="max-width:760px;padding:24px 16px;">
+                <h1>Thank you</h1>
+                <p t-if="form.state == 'signed'">
+                    <strong><span t-out="form.template_id.name"/></strong> revision
+                    <span t-out="form.revision"/> was signed by <span t-out="form.signed_by"/>.
+                    Your signed copy is saved in your customer profile.
+                </p>
+                <p t-else="">
+                    This form is not currently awaiting signature (status: <span t-out="form.state"/>).
+                </p>
+                <p t-if="form.state == 'signed'">
+                    <a class="btn btn-primary" t-att-href="'/vuma/forms/%s/pdf?access_token=%s' % (form.id, access_token)">
+                        Download signed PDF
+                    </a>
+                </p>
+            </div>
+        </t>
+    </template>
+
+    <template id="portal_supplier_booking" name="Supplier Booking">
+        <t t-call="web.layout">
+            <t t-set="title">Book an Appointment</t>
+            <div class="container" style="max-width:720px;padding:24px 16px;">
+                <h1>Book an appointment with Vuma Retail</h1>
+                <p>Supplier: <strong t-out="supplier.name"/></p>
+                <div t-if="error" class="alert alert-danger" role="alert" t-out="error"/>
+                <div t-if="success" class="alert alert-success" role="alert">
+                    Your appointment has been booked and appears on the Vuma calendar.
+                </div>
+                <form method="post">
+                    <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+                    <div class="mb-3">
+                        <label class="form-label" for="start">Start date and time *</label>
+                        <input class="form-control" id="start" name="start" type="datetime-local" required="required"/>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="stop">End date and time *</label>
+                        <input class="form-control" id="stop" name="stop" type="datetime-local" required="required"/>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="rep_id">Vuma representative</label>
+                        <select class="form-select" id="rep_id" name="rep_id">
+                            <option t-foreach="reps" t-as="rep" t-att-value="rep.id" t-out="rep.name"/>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="purpose">Purpose</label>
+                        <input class="form-control" id="purpose" name="purpose" maxlength="120"/>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="notes">Notes</label>
+                        <textarea class="form-control" id="notes" name="notes" rows="3"/>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Book Appointment</button>
+                </form>
+            </div>
+        </t>
+    </template>
+</odoo>

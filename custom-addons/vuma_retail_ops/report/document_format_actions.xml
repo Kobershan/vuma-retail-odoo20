@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+        The print actions that go through the document format system. Each one
+        renders `document_format_report`, which walks the sections of the
+        document type's format; `ir.actions.report.get_paperformat()` picks the
+        paper (and therefore the orientation) of the format that matches the
+        record on the page.
+    -->
+    <record id="action_report_formatted_document" model="ir.actions.report">
+        <field name="name">Invoice / Credit Note (Formatted)</field>
+        <field name="model">account.move</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vuma_retail_ops.document_format_report</field>
+        <field name="print_report_name">'%s - %s' % (object.name or 'Document', object.partner_id.name or '')</field>
+        <field name="paperformat_id" ref="base.paperformat_euro"/>
+        <field name="binding_model_id" ref="account.model_account_move"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <record id="action_report_formatted_form" model="ir.actions.report">
+        <field name="name">Credit Application (Formatted)</field>
+        <field name="model">vuma.debtor.form</field>
+        <field name="report_type">qweb-pdf</field>
+        <!-- Each button gets its own template name. Several actions sharing
+             one report_name makes /report/pdf/<name>/<id> resolve whichever
+             action was created first, and Odoo then browses the invoice id on
+             the credit-application model. The aliases all call the same body. -->
+        <field name="report_name">vuma_retail_ops.document_format_report_form</field>
+        <field name="print_report_name">'%s - %s' % (object.name or 'Form', object.partner_id.name or '')</field>
+        <field name="paperformat_id" ref="base.paperformat_euro"/>
+        <field name="binding_model_id" ref="model_vuma_debtor_form"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <record id="action_report_formatted_letter" model="ir.actions.report">
+        <field name="name">Letter (Formatted)</field>
+        <field name="model">vuma.dunning.letter</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vuma_retail_ops.document_format_report_letter</field>
+        <field name="print_report_name">'%s - %s' % (object.name or 'Letter', object.partner_id.name or '')</field>
+        <field name="paperformat_id" ref="base.paperformat_euro"/>
+        <field name="binding_model_id" ref="model_vuma_dunning_letter"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- vuma.statement.wizard is transient: it has no Print menu of its own,
+         so this one is only reached from the wizard's Print button. -->
+    <record id="action_report_formatted_statement" model="ir.actions.report">
+        <field name="name">Statement (Formatted)</field>
+        <field name="model">vuma.statement.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vuma_retail_ops.document_format_report_statement</field>
+        <field name="print_report_name">'Statement - %s' % (object.partner_id.name or 'Customer')</field>
+        <field name="paperformat_id" ref="base.paperformat_euro"/>
+    </record>
+
+    <record id="action_report_formatted_receipt" model="ir.actions.report">
+        <field name="name">Receipt (Formatted)</field>
+        <field name="model">vuma.cash.receipt</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vuma_retail_ops.document_format_report_receipt</field>
+        <field name="print_report_name">'Receipt - %s' % (object.name or '')</field>
+        <field name="paperformat_id" ref="base.paperformat_euro"/>
+        <field name="binding_model_id" ref="model_vuma_cash_receipt"/>
+        <field name="binding_type">report</field>
+    </record>
+
+</odoo>

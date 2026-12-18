@@ -1,5 +1,12 @@
 package com.vumaretail.app.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,12 +41,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vumaretail.app.BuildConfig
 import com.vumaretail.app.data.SyncStatus
 import com.vumaretail.app.data.api.SessionInfo
+import com.vumaretail.app.ui.components.CompanyScopeSelector
 import com.vumaretail.app.ui.components.KeyValue
 import com.vumaretail.app.ui.components.LongSelector
 import com.vumaretail.app.ui.components.PageHeader
@@ -50,11 +61,36 @@ fun SettingsScreen(vm: AppViewModel, session: SessionInfo) {
     val syncStatus by vm.syncStatus.collectAsStateWithLifecycle()
     val companies by vm.companies.collectAsStateWithLifecycle()
     val priceLists by vm.priceLists.collectAsStateWithLifecycle()
-    val selectedCompany by vm.selectedCompany.collectAsStateWithLifecycle()
+    val companyScopeIds by vm.companyScopeIds.collectAsStateWithLifecycle()
     val selectedPriceList by vm.selectedPriceList.collectAsStateWithLifecycle()
 
     var confirmClear by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var newLockCode by remember { mutableStateOf("") }
+    val context = LocalContext.current
+
+    fun shareCurrentLocation() {
+        val location = lastKnownLocation(context)
+        if (location != null) {
+            vm.shareLocation(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                accuracy = location.accuracy.toDouble(),
+            )
+        } else {
+            vm.emitMessage("No GPS fix yet. Move to an open area and tap again.")
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        if (grants.values.any { it }) {
+            shareCurrentLocation()
+        } else {
+            vm.emitMessage("Location permission is needed to share your position.")
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -162,11 +198,11 @@ fun SettingsScreen(vm: AppViewModel, session: SessionInfo) {
             Spacer(Modifier.height(12.dp))
             SectionCard(title = "Defaults") {
                 if (companies.isNotEmpty()) {
-                    LongSelector(
+                    CompanyScopeSelector(
                         label = "Company",
-                        selectedId = selectedCompany?.id,
-                        options = companies.map { it.id to it.name },
-                        onSelect = { vm.selectCompany(it) },
+                        companies = companies,
+                        scopeIds = companyScopeIds,
+                        onSelect = { vm.setCompanyScope(it) },
                     )
                 }
                 if (priceLists.isNotEmpty()) {
@@ -177,6 +213,75 @@ fun SettingsScreen(vm: AppViewModel, session: SessionInfo) {
                         options = priceLists.map { it.id to it.name },
                         onSelect = { vm.selectPriceList(it) },
                     )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SectionCard(title = "Live tracking") {
+            Text(
+                text = "Share this tablet's location so dispatch can see the driver or rep live.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = {
+                val fine = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.ACCESS_FINE_LOCATION,
+                ) == PackageManager.PERMISSION_GRANTED
+                val coarse = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.ACCESS_COARSE_LOCATION,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (fine || coarse) {
+                    shareCurrentLocation()
+                } else {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ),
+                    )
+                }
+            }) {
+                Text("Share my location now")
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SectionCard(title = "Customer lock") {
+            KeyValue(
+                "Tablet lock",
+                if (session.isLocked) "Locked in customer mode" else "Unlocked",
+            )
+            KeyValue(
+                "Lock password",
+                if (session.lockCode == "1234") {
+                    "Default (1234) — change it below"
+                } else {
+                    "Custom password set"
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = newLockCode,
+                onValueChange = { newLockCode = it },
+                label = { Text("New lock password") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        vm.setLockCode(newLockCode)
+                        newLockCode = ""
+                    },
+                    enabled = newLockCode.trim().length >= 4,
+                ) { Text("Change password") }
+                if (!session.isLocked) {
+                    OutlinedButton(onClick = { vm.lockForCustomer() }) {
+                        Text("Lock catalogue for customer")
+                    }
                 }
             }
         }
@@ -258,6 +363,30 @@ fun SettingsScreen(vm: AppViewModel, session: SessionInfo) {
             },
         )
     }
+}
+
+private fun lastKnownLocation(context: Context): Location? {
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        ?: return null
+    val providers = listOf(
+        LocationManager.GPS_PROVIDER,
+        LocationManager.NETWORK_PROVIDER,
+        LocationManager.PASSIVE_PROVIDER,
+    )
+    var best: Location? = null
+    for (provider in providers) {
+        val candidate = try {
+            manager.getLastKnownLocation(provider)
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        if (candidate != null && (best == null || candidate.time > best.time)) {
+            best = candidate
+        }
+    }
+    return best
 }
 
 @Composable

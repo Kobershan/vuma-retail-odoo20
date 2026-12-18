@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_calendar_event_form_vuma" model="ir.ui.view">
+        <field name="name">calendar.event.form.vuma.appointment</field>
+        <field name="model">calendar.event</field>
+        <field name="inherit_id" ref="calendar.view_calendar_event_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='location']" position="after">
+                <field name="vuma_appointment_type"/>
+                <field name="vuma_rep_id" invisible="not vuma_appointment_type"/>
+                <field name="vuma_supplier_id" invisible="vuma_appointment_type != 'supplier_booking'"/>
+                <field name="vuma_visit_state" invisible="not vuma_appointment_type"/>
+                <field name="vuma_purpose" invisible="not vuma_appointment_type"/>
+                <field name="vuma_checkin_at" readonly="1" invisible="not vuma_checkin_at"/>
+                <field name="vuma_checkout_at" readonly="1" invisible="not vuma_checkout_at"/>
+                <field name="vuma_actual_duration" readonly="1" invisible="not vuma_checkout_at"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_vuma_appointment_list" model="ir.ui.view">
+        <field name="name">calendar.event.vuma.appointment.list</field>
+        <field name="model">calendar.event</field>
+        <field name="arch" type="xml">
+            <list string="Appointments" create="1">
+                <field name="start"/>
+                <field name="stop"/>
+                <field name="name"/>
+                <field name="vuma_appointment_type"/>
+                <field name="vuma_customer_id"/>
+                <field name="vuma_supplier_id" optional="show"/>
+                <field name="vuma_rep_id"/>
+                <field name="vuma_visit_state" widget="badge"
+                       decoration-success="vuma_visit_state == 'completed'"
+                       decoration-warning="vuma_visit_state == 'checked_in'"
+                       decoration-danger="vuma_visit_state == 'missed'"/>
+                <field name="vuma_checkin_at"/>
+                <field name="vuma_checkout_at"/>
+                <field name="vuma_actual_duration" widget="float_time"/>
+                <button name="action_vuma_checkin" type="object" string="Check In"
+                        invisible="vuma_visit_state != 'planned' or not vuma_appointment_type"/>
+                <button name="action_vuma_checkout" type="object" string="Check Out"
+                        invisible="vuma_visit_state != 'checked_in'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_appointment_form" model="ir.ui.view">
+        <field name="name">calendar.event.vuma.appointment.form</field>
+        <field name="model">calendar.event</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <form string="Appointment">
+                <header>
+                    <button name="action_vuma_checkin" type="object" string="Check In"
+                            class="btn-primary" invisible="vuma_visit_state != 'planned'"/>
+                    <button name="action_vuma_checkout" type="object" string="Check Out"
+                            class="btn-primary" invisible="vuma_visit_state != 'checked_in'"/>
+                    <button name="action_vuma_mark_missed" type="object" string="Mark Missed"
+                            class="btn-secondary" invisible="vuma_visit_state in ('completed','cancelled','missed')"/>
+                    <field name="vuma_visit_state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="vuma_appointment_type"/>
+                            <field name="vuma_customer_id"/>
+                            <field name="vuma_supplier_id"/>
+                            <field name="vuma_rep_id"/>
+                            <field name="user_id"/>
+                        </group>
+                        <group>
+                            <field name="start"/>
+                            <field name="stop"/>
+                            <field name="duration" widget="float_time"/>
+                            <field name="location"/>
+                            <field name="vuma_purpose"/>
+                        </group>
+                    </group>
+                    <group string="Attendance">
+                        <group>
+                            <field name="vuma_checkin_at" readonly="1"/>
+                            <field name="vuma_checkin_latitude" readonly="1"/>
+                            <field name="vuma_checkin_longitude" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="vuma_checkout_at" readonly="1"/>
+                            <field name="vuma_actual_duration" widget="float_time" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Outcome"><field name="vuma_outcome"/></group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_vuma_appointments" model="ir.actions.act_window">
+        <field name="name">Customer Visits &amp; Supplier Bookings</field>
+        <field name="res_model">calendar.event</field>
+        <field name="view_mode">list,calendar,form</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_vuma_appointment_list')}),
+            (0, 0, {'view_mode': 'calendar', 'view_id': ref('calendar.view_calendar_event_calendar')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_vuma_appointment_form')})]"/>
+        <field name="domain">[('vuma_appointment_type', '!=', False)]</field>
+        <field name="context">{'default_vuma_appointment_type': 'customer_visit'}</field>
+    </record>
+    <menuitem id="menu_vuma_appointments" name="Appointments"
+              parent="vuma_retail_ops.menu_vuma_root" action="action_vuma_appointments" sequence="64"/>
+</odoo>

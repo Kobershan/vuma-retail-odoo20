@@ -26,8 +26,13 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Warehouse
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +54,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +70,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.vumaretail.app.AppRole
 import com.vumaretail.app.R
 import com.vumaretail.app.data.SyncStatus
 import com.vumaretail.app.data.api.SessionInfo
@@ -79,6 +87,8 @@ object Routes {
     const val Customers = "customers"
     const val Cart = "cart"
     const val Orders = "orders"
+    const val Cash = "cash"
+    const val StockTake = "stocktake"
     const val Settings = "settings"
     const val Web = "web"
     const val Product = "product"
@@ -100,6 +110,7 @@ private val destinations = listOf(
     Destination(Routes.Customers, "Customers", Icons.Default.People),
     Destination(Routes.Cart, "Cart", Icons.Default.ShoppingCart),
     Destination(Routes.Orders, "Orders", Icons.AutoMirrored.Filled.List),
+    Destination(Routes.Cash, "Cash", Icons.Default.Payments),
     Destination(Routes.Settings, "Settings", Icons.Default.Settings, compact = false),
     Destination(Routes.Web, "Web app", Icons.Default.Language, compact = false),
 )
@@ -120,11 +131,136 @@ fun VumaApp(vm: AppViewModel = androidx.lifecycle.viewmodel.compose.viewModel())
 
     if (!session.loggedIn) {
         LoginScreen(vm)
+    } else if (session.isLocked) {
+        // Customer mode: the tablet stays on the catalogue screen until the
+        // lock password is entered. No navigation shell is composed at all.
+        Box(Modifier.fillMaxSize()) {
+            CatalogueScreen(
+                vm = vm,
+                session = session,
+                expanded = false,
+                onOpenProduct = {},
+                locked = true,
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+            )
+        }
     } else {
-        AppShell(
-            vm = vm,
-            session = session,
-            snackbarHostState = snackbarHostState,
+        when (AppRole.current) {
+            AppRole.OFFICE -> OfficeApp(vm, session, snackbarHostState)
+            AppRole.DISPATCH, AppRole.RECEIVING, AppRole.PICKING ->
+                WarehouseRoleApp(vm, session, snackbarHostState)
+            else -> AppShell(
+                vm = vm,
+                session = session,
+                snackbarHostState = snackbarHostState,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WarehouseRoleApp(
+    vm: AppViewModel,
+    session: SessionInfo,
+    snackbarHostState: SnackbarHostState,
+) {
+    var confirmLogout by remember { mutableStateOf(false) }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(AppRole.title, style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(
+                            session.userName.ifBlank { session.userLogin } + " · " + session.companyName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                actions = {
+                    IconButton(onClick = { confirmLogout = true }) {
+                        Icon(Icons.Default.Logout, contentDescription = "Log out")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            WarehouseScreen(
+                vm = vm,
+                session = session,
+                allowedTabs = AppRole.warehouseTabs,
+            )
+        }
+    }
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("Log out?") },
+            text = { Text("Log out of ${AppRole.title} on this device?") },
+            confirmButton = {
+                TextButton(onClick = { confirmLogout = false; vm.logout() }) { Text("Log out") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLogout = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OfficeApp(
+    vm: AppViewModel,
+    session: SessionInfo,
+    snackbarHostState: SnackbarHostState,
+) {
+    var confirmLogout by remember { mutableStateOf(false) }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text(AppRole.title, fontWeight = FontWeight.SemiBold) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                actions = {
+                    IconButton(onClick = { confirmLogout = true }) {
+                        Icon(Icons.Default.Logout, contentDescription = "Log out")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            WebScreen(vm = vm, session = session, initialUrl = session.officeUrl)
+        }
+    }
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("Log out?") },
+            text = { Text("Log out of ${AppRole.title} on this device?") },
+            confirmButton = {
+                TextButton(onClick = { confirmLogout = false; vm.logout() }) { Text("Log out") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLogout = false }) { Text("Cancel") }
+            },
         )
     }
 }
@@ -329,6 +465,12 @@ private fun AppNavHost(
                 session = session,
                 expanded = expanded,
                 onOpenProduct = { id -> navController.navigate(Routes.product(id)) },
+                onEscape = {
+                    navController.navigate(Routes.Dashboard) {
+                        popUpTo(Routes.Dashboard)
+                        launchSingleTop = true
+                    }
+                },
             )
         }
         composable(
@@ -389,6 +531,16 @@ private fun AppNavHost(
         composable(Routes.Orders) {
             OrdersScreen(vm = vm)
         }
+        composable(Routes.Cash) {
+            CashExpenseScreen(
+                vm = vm,
+                session = session,
+                onOpenStockTake = { navController.navigate(Routes.StockTake) },
+            )
+        }
+        composable(Routes.StockTake) {
+            WarehouseScreen(vm = vm, session = session, allowedTabs = setOf("stocktake"))
+        }
         composable(Routes.Settings) {
             SettingsScreen(vm = vm, session = session)
         }
@@ -417,5 +569,6 @@ private fun SyncActionButton(status: SyncStatus, onClick: () -> Unit) {
 private fun titleFor(route: String): String = when {
     route.startsWith(Routes.Product) -> "Product"
     route.startsWith(Routes.Customer) -> "Customer"
+    route == Routes.StockTake -> "Stock take"
     else -> destinations.firstOrNull { isDestination(route, it) }?.label ?: "Vuma Retail"
 }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+<!--
+  ONE place to choose the company scope.
+
+  The scope menu in the top bar (cognify_admin_shell.CompanyScopeMenu) is the
+  single selector. Odoo's burger menu still ships the stock
+  MobileSwitchCompanyMenu, a second selector whose button label is
+  `user.activeCompany.name`, i.e. always the FIRST active company. With both
+  trading companies active it therefore reads "Trade Rite" while the top bar
+  reads "Both Companies", which is exactly the disagreement that made mixed
+  baskets look impossible. It is removed here.
+-->
+<t t-name="cognify_admin_shell.SingleCompanyScope"
+   t-inherit="web.BurgerMenu" t-inherit-mode="extension">
+    <xpath expr="//MobileSwitchCompanyMenu" position="replace"/>
+</t>
+
+</templates>

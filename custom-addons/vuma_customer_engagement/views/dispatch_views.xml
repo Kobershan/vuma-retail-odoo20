@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_vuma_comm_dispatch_list" model="ir.ui.view">
+        <field name="name">vuma.comm.dispatch.list</field>
+        <field name="model">vuma.comm.dispatch</field>
+        <field name="arch" type="xml">
+            <list string="Document Deliveries" create="false" edit="false">
+                <field name="create_date" string="Queued"/>
+                <field name="partner_id"/>
+                <field name="document_type"/>
+                <field name="revision"/>
+                <field name="channel"/>
+                <field name="recipient"/>
+                <field name="extra_cc" optional="hide"/>
+                <field name="status" widget="badge"
+                       decoration-success="status in ('sent','delivered','read')"
+                       decoration-danger="status == 'failed'"
+                       decoration-warning="status == 'blocked'"/>
+                <field name="attempts" optional="hide"/>
+                <field name="sent_at"/>
+                <field name="error" optional="show"/>
+                <button name="action_send" type="object" string="Retry / Send"
+                        invisible="status in ('sent','delivered','read')"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_vuma_comm_dispatch_form" model="ir.ui.view">
+        <field name="name">vuma.comm.dispatch.form</field>
+        <field name="model">vuma.comm.dispatch</field>
+        <field name="arch" type="xml">
+            <form string="Document Delivery" create="false">
+                <header>
+                    <button name="action_send" type="object" string="Send / Retry"
+                            class="btn-primary" invisible="status in ('sent','delivered','read')"/>
+                    <field name="status" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="document_type"/>
+                            <field name="revision"/>
+                            <field name="channel"/>
+                            <field name="recipient"/>
+                            <field name="extra_cc"/>
+                        </group>
+                        <group>
+                            <field name="subject"/>
+                            <field name="provider_message_id"/>
+                            <field name="sent_at"/>
+                            <field name="delivered_at"/>
+                            <field name="attempts"/>
+                            <field name="attachment_id"/>
+                        </group>
+                    </group>
+                    <group string="Error"><field name="error"/></group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="view_vuma_comm_dispatch_search" model="ir.ui.view">
+        <field name="name">vuma.comm.dispatch.search</field>
+        <field name="model">vuma.comm.dispatch</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="partner_id"/>
+                <field name="recipient"/>
+                <filter name="failed" string="Failed / Blocked" domain="[('status','in',('failed','blocked'))]"/>
+                <filter name="whatsapp" string="WhatsApp" domain="[('channel','=','whatsapp')]"/>
+                <group>
+                    <filter name="group_type" string="Document Type" context="{'group_by':'document_type'}"/>
+                    <filter name="group_channel" string="Channel" context="{'group_by':'channel'}"/>
+                    <filter name="group_status" string="Status" context="{'group_by':'status'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_vuma_comm_dispatch" model="ir.actions.act_window">
+        <field name="name">Customer Document Deliveries</field>
+        <field name="res_model">vuma.comm.dispatch</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_comm_dispatch_search"/>
+    </record>
+    <menuitem id="menu_vuma_comm_dispatch" name="Document Deliveries"
+              parent="vuma_retail_ops.menu_vuma_root" action="action_vuma_comm_dispatch" sequence="60"/>
+</odoo>

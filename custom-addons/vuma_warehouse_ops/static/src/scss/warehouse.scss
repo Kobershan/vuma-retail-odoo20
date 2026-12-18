@@ -1,0 +1,10 @@
+/* Warehouse office screens are used on tablets: larger touch targets and
+   single-column sheets on narrow screens. */
+@media (max-width: 1024px) {
+    .o_web_client .o_form_view .oe_button_box .oe_stat_button {
+        min-height: 54px;
+    }
+    .o_web_client .o_list_renderer .o_data_row {
+        min-height: 48px;
+    }
+}

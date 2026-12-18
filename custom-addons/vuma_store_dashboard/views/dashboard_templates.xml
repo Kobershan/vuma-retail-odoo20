@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <template id="bagisto_dashboard_page" name="Vuma Store Dashboard">
+        <t t-call="web.frontend_layout">
+            <div class="vuma-dashboard vuma-bagisto" id="vumaBagistoDashboard"
+                 t-att-data-start="start" t-att-data-end="end"
+                 t-att-data-url="'/vuma/dashboard/data'"
+                 t-att-data-details-url="'/vuma/dashboard/details'">
+                <div class="vd-topband">
+                    <div class="vd-brand">
+                        <img t-att-src="'/vuma_store_dashboard/static/img/vuma-mark.png'" alt="" class="vd-mark" onerror="this.style.display='none'"/>
+                        <span class="vd-word">VUMA DASHBOARD</span>
+                    </div>
+                    <div class="vd-topright">
+                        <span class="vd-user">
+                            <t t-out="user.name"/>
+                            <span class="vd-company" t-out="company.name"/>
+                        </span>
+                        <a class="vd-logout" href="/odoo">Back to Odoo</a>
+                    </div>
+                </div>
+
+                <div class="bd-wrap">
+                    <div class="bd-head">
+                        <div>
+                            <div class="vd-kicker">Store overview</div>
+                            <h1>Good day, <t t-out="user.name"/></h1>
+                            <p class="bd-sub">One dashboard for every chart — sales, orders, customers, products and stock, live from the books. Click any card or chart to see the records behind it.</p>
+                        </div>
+                        <div class="bd-filters">
+                            <div class="bd-quick">
+                                <button type="button" data-range="today">Today</button>
+                                <button type="button" data-range="7">7 days</button>
+                                <button type="button" data-range="month">This month</button>
+                                <button type="button" data-range="year">This year</button>
+                            </div>
+                            <label>From <input type="date" id="bdStart" t-att-value="start"/></label>
+                            <label>To <input type="date" id="bdEnd" t-att-value="end"/></label>
+                            <button type="button" class="bd-apply" id="bdApply">Apply</button>
+                        </div>
+                    </div>
+
+                    <div class="bd-error" id="bdError" style="display:none"></div>
+
+                    <section class="bd-section">
+                        <h2>Overall details</h2>
+                        <div class="bd-cards">
+                            <button type="button" class="bd-card bd-click" data-detail="orders">
+                                <div class="bd-card-label">Total Sales</div>
+                                <div class="bd-card-value" id="bdTotalSales">—</div>
+                                <div class="bd-card-note" id="bdTotalSalesRange">—</div>
+                            </button>
+                            <button type="button" class="bd-card bd-click" data-detail="orders">
+                                <div class="bd-card-label">Total Orders</div>
+                                <div class="bd-card-value" id="bdTotalOrders">—</div>
+                                <div class="bd-card-note">Click to view orders</div>
+                            </button>
+                            <button type="button" class="bd-card bd-click" data-detail="customers">
+                                <div class="bd-card-label">Total Customers</div>
+                                <div class="bd-card-value" id="bdTotalCustomers">—</div>
+                                <div class="bd-card-note">Click to view customers</div>
+                            </button>
+                            <button type="button" class="bd-card bd-click" data-detail="orders">
+                                <div class="bd-card-label">Average Sale</div>
+                                <div class="bd-card-value" id="bdAverageSale">—</div>
+                                <div class="bd-card-note">Click to view orders</div>
+                            </button>
+                            <button type="button" class="bd-card bd-click" data-detail="unpaid">
+                                <div class="bd-card-label">Unpaid Invoices</div>
+                                <div class="bd-card-value" id="bdUnpaidAmount">—</div>
+                                <div class="bd-card-note" id="bdUnpaidCount">—</div>
+                            </button>
+                        </div>
+                    </section>
+
+                    <section class="bd-section">
+                        <h2>Today's details</h2>
+                        <div class="bd-cards bd-cards-3">
+                            <button type="button" class="bd-card bd-click" data-detail="today_sales">
+                                <div class="bd-card-label">Today's Sales</div>
+                                <div class="bd-card-value" id="bdTodaySales">—</div>
+                                <div class="bd-progress" id="bdTodaySalesProgress">—</div>
+                            </button>
+                            <button type="button" class="bd-card bd-click" data-detail="today_orders">
+                                <div class="bd-card-label">Today's Orders</div>
+                                <div class="bd-card-value" id="bdTodayOrders">—</div>
+                                <div class="bd-progress" id="bdTodayOrdersProgress">—</div>
+                            </button>
+                            <button type="button" class="bd-card bd-click" data-detail="today_customers">
+                                <div class="bd-card-label">Today's Customers</div>
+                                <div class="bd-card-value" id="bdTodayCustomers">—</div>
+                                <div class="bd-progress" id="bdTodayCustomersProgress">—</div>
+                            </button>
+                        </div>
+                    </section>
+
+                    <section class="bd-section">
+                        <h2>Sales charts</h2>
+                        <div class="bd-panel bd-chart-panel">
+                            <div class="bd-chart-top">
+                                <div>
+                                    <div class="bd-card-label">Total Sales Over Time</div>
+                                    <div class="bd-chart-value" id="bdChartTotal">—</div>
+                                </div>
+                                <div class="bd-right-align">
+                                    <div class="bd-card-label" id="bdChartRange">—</div>
+                                    <div class="bd-card-note" id="bdChartOrders">—</div>
+                                </div>
+                            </div>
+                            <div class="bd-chart-box bd-chart-box-lg"><canvas id="bdSalesChart"></canvas></div>
+                            <div class="bd-chart-hint">Click a bar to see the orders in that period.</div>
+                        </div>
+
+                        <div class="bd-chart-grid">
+                            <div class="bd-panel bd-chart-panel">
+                                <div class="bd-chart-title">Sales by Category</div>
+                                <div class="bd-chart-box"><canvas id="bdCategoryChart"></canvas></div>
+                                <div class="bd-chart-hint">Click a segment to see product sales lines.</div>
+                            </div>
+                            <div class="bd-panel bd-chart-panel">
+                                <div class="bd-chart-title">Stock Health</div>
+                                <div class="bd-chart-box"><canvas id="bdStockChart"></canvas></div>
+                                <div class="bd-chart-hint">Click a segment to see the products.</div>
+                            </div>
+                            <div class="bd-panel bd-chart-panel bd-chart-panel-wide">
+                                <div class="bd-chart-title">Sales by Salesperson</div>
+                                <div class="bd-chart-box"><canvas id="bdSalespersonChart"></canvas></div>
+                                <div class="bd-chart-hint">Click a bar to see that salesperson's orders.</div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="bd-section">
+                        <h2>Performance lists</h2>
+                        <div class="bd-two-col">
+                            <div class="bd-panel">
+                                <div class="bd-panel-head">Top Selling Products</div>
+                                <div id="bdTopProducts" class="bd-list"></div>
+                            </div>
+                            <div class="bd-panel">
+                                <div class="bd-panel-head">Top Customers</div>
+                                <div id="bdTopCustomers" class="bd-list"></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="bd-section">
+                        <h2>Recent orders</h2>
+                        <div class="bd-panel">
+                            <div class="bd-table-wrap">
+                                <table class="bd-table">
+                                    <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th class="bd-right">Total</th></tr></thead>
+                                    <tbody id="bdRecentOrders"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="bd-section">
+                        <h2>Stock threshold</h2>
+                        <div class="bd-panel">
+                            <div class="bd-table-wrap">
+                                <table class="bd-table">
+                                    <thead><tr><th>Product</th><th>SKU</th><th class="bd-right">Price</th><th class="bd-right">Stock</th></tr></thead>
+                                    <tbody id="bdLowStock"></tbody>
+                                </table>
+                            </div>
+                            <div class="bd-empty" id="bdLowStockEmpty" style="display:none">All products are above the stock threshold.</div>
+                        </div>
+                    </section>
+                </div>
+
+                <div class="bd-modal" id="bdModal" style="display:none" role="dialog" aria-modal="true">
+                    <div class="bd-modal-backdrop" id="bdModalBackdrop"></div>
+                    <div class="bd-modal-dialog">
+                        <div class="bd-modal-head">
+                            <div>
+                                <div class="bd-modal-title" id="bdModalTitle">Details</div>
+                                <div class="bd-modal-sub" id="bdModalSub"></div>
+                            </div>
+                            <button type="button" class="bd-modal-close" id="bdModalClose" aria-label="Close">×</button>
+                        </div>
+                        <div class="bd-modal-body" id="bdModalBody"></div>
+                    </div>
+                </div>
+            </div>
+            <script src="/web/static/lib/Chart/Chart.js"></script>
+        </t>
+    </template>
+</odoo>

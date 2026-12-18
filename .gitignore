@@ -66,6 +66,10 @@ build/
 *.egg
 node_modules/
 
+# Built Android distribution copies (debug/release APKs and zip bundles)
+custom-addons/*/static/apk/*.apk
+custom-addons/*/static/apk/*.zip
+
 # Docker
 .dockerignore
 

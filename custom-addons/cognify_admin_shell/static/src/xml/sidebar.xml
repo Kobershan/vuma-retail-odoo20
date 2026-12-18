@@ -34,38 +34,11 @@
       </button>
     </div>
 
-    <!-- Company scope: every list, chart and capture form follows this. -->
-    <div class="vuma-company-switch" t-if="this.companyScopes.length > 1">
-      <Dropdown position="'bottom-start'">
-        <button class="vuma-company-button"
-                t-att-title="'Working in ' + this.companyScopeLabel"
-                aria-label="Switch company">
-          <span class="vuma-company-icon">
-            <i class="oi oi-filled" t-att-data-icon="this.companyScopeIcon"/>
-          </span>
-          <span t-if="!this.state.collapsed" class="vuma-company-label" t-out="this.companyScopeLabel"/>
-          <i t-if="!this.state.collapsed" class="oi vuma-company-caret" data-icon="expand_more"/>
-        </button>
-        <t t-set-slot="content">
-          <div class="vuma-company-menu-title">Working companies</div>
-          <t t-foreach="this.companyScopes" t-as="scope" t-key="scope.id">
-            <DropdownItem onSelected="() => this.selectCompanyScope(scope.id)">
-              <div class="vuma-company-option">
-                <span t-if="scope.dotStyle" class="vuma-company-option-dot" t-att-style="scope.dotStyle"/>
-                <i class="oi" t-att-data-icon="scope.icon"/>
-                <span class="vuma-company-option-label" t-out="scope.label"/>
-                <i t-if="scope.id === this.activeCompanyScope"
-                   class="oi oi-filled vuma-company-check" data-icon="check"/>
-              </div>
-              <div t-if="scope.hint" class="vuma-company-hint" t-out="scope.hint"/>
-            </DropdownItem>
-          </t>
-          <div class="vuma-company-foot">
-            Lists, dashboards and captures follow this scope.
-          </div>
-        </t>
-      </Dropdown>
-    </div>
+    <!-- The company scope is chosen in ONE place only: the scope menu in the
+         top bar (cognify_admin_shell.CompanyScopeMenu). A second selector here
+         used to disagree with it, so one tablet read "Both Companies" while
+         this one showed "Trade Rite". It was removed. The footer below still
+         names the scope that is really active. -->
 
     <!-- Search -->
     <div class="vuma-search">
@@ -284,7 +257,7 @@
         <img class="vuma-avatar" t-att-src="this.imageUrlForUser()" alt=""/>
         <div class="vuma-foot-meta">
           <div class="vuma-foot-name" t-out="this.user.name"/>
-          <div class="vuma-foot-company" t-out="this.companyName()"/>
+          <div class="vuma-foot-company" t-out="this.companyScopeLabel"/>
         </div>
         <i class="oi vuma-foot-caret" data-icon="expand_more"/>
       </button>

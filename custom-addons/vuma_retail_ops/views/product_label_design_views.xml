@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_vuma_product_label_design_list" model="ir.ui.view">
+        <field name="name">vuma.product.label.design.list</field>
+        <field name="model">vuma.product.label.design</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="label_type"/>
+                <field name="width_mm"/>
+                <field name="height_mm"/>
+                <field name="columns_per_row"/>
+                <field name="barcode_symbology"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_product_label_design_form" model="ir.ui.view">
+        <field name="name">vuma.product.label.design.form</field>
+        <field name="model">vuma.product.label.design</field>
+        <field name="arch" type="xml">
+            <form string="Label Design">
+                <sheet>
+                    <widget name="web_ribbon" title="Archived"
+                            bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Stock Label (EAN-13)"/></h1>
+                    </div>
+                    <group>
+                        <group string="Identity">
+                            <field name="code"/>
+                            <field name="label_type"/>
+                            <field name="sequence"/>
+                            <field name="active"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Page Layout">
+                            <field name="width_mm"/>
+                            <field name="height_mm"/>
+                            <field name="columns_per_row"/>
+                            <field name="padding_mm"/>
+                            <field name="border"/>
+                            <field name="border_width_mm"/>
+                            <field name="border_radius_mm"/>
+                        </group>
+                    </group>
+                    <group string="Barcode">
+                        <group>
+                            <field name="barcode_symbology"/>
+                            <field name="barcode_height_mm"/>
+                        </group>
+                        <group>
+                            <field name="show_barcode"/>
+                            <field name="show_barcode_text"/>
+                        </group>
+                    </group>
+                    <group string="Content and Typography">
+                        <group>
+                            <field name="show_product_name"/>
+                            <field name="show_label_name"/>
+                            <field name="show_price"/>
+                            <field name="show_department"/>
+                            <field name="show_notes"/>
+                        </group>
+                        <group>
+                            <field name="font_product_pt"/>
+                            <field name="font_name_pt"/>
+                            <field name="font_price_pt"/>
+                            <field name="font_small_pt"/>
+                        </group>
+                    </group>
+                    <group string="Colours">
+                        <field name="background_color"/>
+                        <field name="text_color"/>
+                        <field name="border_color"/>
+                    </group>
+                    <group>
+                        <field name="note" placeholder="What this design is used for..."/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vuma_product_label_design_search" model="ir.ui.view">
+        <field name="name">vuma.product.label.design.search</field>
+        <field name="model">vuma.product.label.design</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="code"/>
+                <filter name="inactive" string="Archived"
+                        domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_label_type" string="Label Type"
+                            context="{'group_by': 'label_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_vuma_product_label_design" model="ir.actions.act_window">
+        <field name="name">Label Designs</field>
+        <field name="res_model">vuma.product.label.design</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_product_label_design_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create a label design</p>
+            <p>
+                Configure stock labels and shelf talkers: size, labels per
+                row, barcode symbology (including EAN-13), visible fields and
+                typography.
+            </p>
+        </field>
+    </record>
+
+    <record id="menu_vuma_product_label_design" model="ir.ui.menu">
+        <field name="name">Label Designs</field>
+        <field name="parent_id" ref="vuma_retail_ops.menu_vuma_warehouse"/>
+        <field name="action" ref="action_vuma_product_label_design"/>
+        <field name="sequence">55</field>
+    </record>
+
+</odoo>

@@ -37,6 +37,17 @@
                         Capture the customer's email address before saving.
                     </div>
 
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <button name="action_vuma_open_settings" type="object"
+                                string="Customer Settings" icon="fa-cog"
+                                class="btn-secondary"/>
+                        <span class="text-muted">
+                            Name, address, VAT number, trading times, contact
+                            details and the logo printed on this customer's
+                            invoices.
+                        </span>
+                    </div>
+
                     <group>
                         <group string="Billing Details" name="vuma_billing">
                             <div class="text-muted">
@@ -123,13 +134,27 @@
                             <field name="vuma_rating_notes"
                                    placeholder="Why the account has this rating..."/>
                         </group>
-                        <group string="Groups &amp; Discount" name="vuma_groups">
+                        <group string="Groups, Price Lists &amp; Discount"
+                               name="vuma_groups">
                             <field name="vuma_customer_group_ids"
                                    widget="many2many_tags"/>
+                            <field name="vuma_allowed_price_list_ids"
+                                   widget="many2many_tags"/>
                             <field name="vuma_discount_percent"/>
+                            <field name="vuma_max_discount_percent"/>
                             <div class="text-muted">
-                                The discount is applied to new quotation and order
-                                lines. It can still be changed per line.
+                                The default discount is applied to new quotation
+                                and order lines and can still be changed per
+                                line. The <b>Maximum Discount %</b> is the most
+                                a rep may knock off for a customer paying
+                                upfront: 0 leaves it uncapped, and where the
+                                product carries a cap too, the stricter of the
+                                two applies. Every customer may be charged on
+                                the <b>COD</b> and <b>Account</b> price lists;
+                                the <b>Intercompany</b> list can only be added
+                                once this partner carries the
+                                <b>Intercompany</b> tag (our own stores in the
+                                group).
                             </div>
                         </group>
                     </group>
@@ -278,6 +303,104 @@
                            string="Balance"/>
                 </button>
             </xpath>
+        </field>
+    </record>
+
+    <!--
+        Customer Settings: one screen holding everything the business tells us
+        about itself: name, address, VAT number, trading times, contact
+        details and the logo printed on its invoices.
+
+        It is a second form view of the same res.partner record rather than a
+        wizard, so a save is an ordinary partner write and there is nothing to
+        keep in step with the Customer 360 page.  The priority keeps the
+        standard partner form as the default for every other action; this view
+        is only ever reached through action_vuma_open_settings, which names it
+        explicitly.
+    -->
+    <record id="view_partner_form_vuma_settings" model="ir.ui.view">
+        <field name="name">res.partner.form.vuma.settings</field>
+        <field name="model">res.partner</field>
+        <field name="priority" eval="10"/>
+        <field name="arch" type="xml">
+            <form string="Customer Settings">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name" string="Account Name"/>
+                        <h1>
+                            <field name="name"
+                                   placeholder="e.g. Trade Rite Highlands"/>
+                        </h1>
+                    </div>
+
+                    <field name="vuma_is_customer" invisible="1"/>
+                    <div class="alert alert-warning" role="alert" invisible="email">
+                        <strong>Email is mandatory.</strong>
+                        Capture the customer's email address before saving.
+                    </div>
+
+                    <group>
+                        <group string="Contact Details" name="vuma_settings_contact">
+                            <field name="email" widget="email"
+                                   required="vuma_is_customer"/>
+                            <field name="phone" widget="phone"/>
+                            <field name="website" widget="url"
+                                   placeholder="e.g. https://traderite.co.zw"/>
+                        </group>
+                        <group string="Tax &amp; Account" name="vuma_settings_tax">
+                            <field name="vat" string="VAT Number"
+                                   placeholder="e.g. 4-123456-A"/>
+                            <field name="ref" string="Account Reference"/>
+                            <field name="lang" string="Documents Language"/>
+                        </group>
+                    </group>
+
+                    <group string="Trading Address" name="vuma_settings_address">
+                        <group>
+                            <field name="street" string="Street Address"
+                                   placeholder="e.g. 12 Samora Machel Avenue"/>
+                            <field name="vuma_building_name"
+                                   string="Building / Business Park"
+                                   placeholder="e.g. Eastgate Business Park"/>
+                            <field name="vuma_unit_number"
+                                   string="Unit / Suite / Floor"
+                                   placeholder="e.g. Unit 12 or 3rd Floor"/>
+                            <field name="street2" string="Suburb / Street 2"
+                                   placeholder="e.g. Harare Central"/>
+                            <field name="city" string="City / Town"
+                                   placeholder="e.g. Harare"/>
+                            <field name="state_id" string="Province / State"
+                                   options="{'no_open': True}"
+                                   domain="[('country_id', '=', country_id)]"/>
+                            <field name="zip" string="Postal Code"
+                                   placeholder="e.g. 00263"/>
+                            <field name="country_id" string="Country"
+                                   options="{'no_open': True, 'no_create': True}"/>
+                        </group>
+                        <group string="Trading Details" name="vuma_settings_trading">
+                            <field name="vuma_trading_times"
+                                   placeholder="e.g. Mon-Fri 08:00-17:00, Sat 08:00-13:00"/>
+                            <div class="text-muted">
+                                The hours the shop is open, in whatever words
+                                the customer uses. It is kept on the account
+                                for reference by sales and delivery.
+                            </div>
+                        </group>
+                    </group>
+
+                    <group string="Logo on Documents" name="vuma_settings_logo">
+                        <field name="vuma_document_logo" widget="image"
+                               options="{'size': [0, 120],
+                                         'img_class': 'border rounded object-fit-contain'}"/>
+                        <div class="text-muted">
+                            Printed at the top of this customer's invoices and
+                            statements, next to the Vuma logo. PNG or JPEG,
+                            up to 1024px. Leave it empty to print the document
+                            without one.
+                        </div>
+                    </group>
+                </sheet>
+            </form>
         </field>
     </record>
 

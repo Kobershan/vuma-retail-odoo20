@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_tax_period_form_sars" model="ir.ui.view">
+        <field name="name">vuma.tax.period.form.sars</field>
+        <field name="model">vuma.tax.period</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_tax_period_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_create_sars_return" string="File VAT201"
+                        type="object" class="btn-secondary"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

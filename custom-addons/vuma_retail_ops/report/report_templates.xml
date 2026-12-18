@@ -1,6 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
+    <!--
+        Print the customer's own logo in the "Bill to" block of the invoice,
+        above the address it belongs to.
+
+        The stock template assembles that address in three mutually exclusive
+        branches: shipping address differs, shipping address is the same, no
+        shipping address at all.  Each branch needs the block, and only one of
+        the three can ever render, so the logo appears exactly once.
+    -->
+    <template id="report_invoice_document_customer_logo"
+              name="Invoice Customer Logo"
+              inherit_id="account.report_invoice_document">
+
+        <xpath expr="//t[@name='address_not_same_as_shipping']" position="before">
+            <div t-if="o.partner_id.vuma_document_logo" class="mb-2"
+                 name="customer_logo_block">
+                <img t-att-src="image_data_uri(o.partner_id.vuma_document_logo)"
+                     t-att-alt="o.partner_id.name"
+                     class="border rounded"
+                     style="max-height: 1.6cm; max-width: 5cm;"/>
+            </div>
+        </xpath>
+
+        <xpath expr="//t[@name='address_same_as_shipping']" position="before">
+            <div t-if="o.partner_id.vuma_document_logo" class="mb-2"
+                 name="customer_logo_block">
+                <img t-att-src="image_data_uri(o.partner_id.vuma_document_logo)"
+                     t-att-alt="o.partner_id.name"
+                     class="border rounded"
+                     style="max-height: 1.6cm; max-width: 5cm;"/>
+            </div>
+        </xpath>
+
+        <xpath expr="//t[@name='no_shipping']" position="before">
+            <div t-if="o.partner_id.vuma_document_logo" class="mb-2"
+                 name="customer_logo_block">
+                <img t-att-src="image_data_uri(o.partner_id.vuma_document_logo)"
+                     t-att-alt="o.partner_id.name"
+                     class="border rounded"
+                     style="max-height: 1.6cm; max-width: 5cm;"/>
+            </div>
+        </xpath>
+
+    </template>
+
     <template id="report_debtor_statement">
         <t t-call="web.html_container">
             <t t-foreach="docs" t-as="doc">
@@ -11,6 +56,11 @@
                         <h2>Statement of Account</h2>
                         <div class="row mt-4 mb-4">
                             <div class="col-6">
+                                <img t-if="doc.partner_id.vuma_document_logo"
+                                     t-att-src="image_data_uri(doc.partner_id.vuma_document_logo)"
+                                     t-att-alt="doc.partner_id.name"
+                                     class="mb-2 border rounded"
+                                     style="max-height: 1.6cm; max-width: 5cm;"/>
                                 <strong t-field="doc.partner_id.name"/><br/>
                                 <span t-field="doc.partner_id.street"/><br/>
                                 <span t-field="doc.partner_id.city"/>
@@ -58,6 +108,8 @@
                             Please pay the closing balance by the due dates shown. Queries can be
                             directed to the debtors department.
                         </p>
+                        <t t-set="scan_record" t-value="doc"/>
+                        <t t-call="vuma_retail_ops.document_scan_code"/>
                     </div>
                 </t>
             </t>
@@ -102,6 +154,8 @@
                                 </tr>
                             </tbody>
                         </table>
+                        <t t-set="scan_record" t-value="doc"/>
+                        <t t-call="vuma_retail_ops.document_scan_code"/>
                     </div>
                 </t>
             </t>
@@ -406,6 +460,8 @@
                         </div>
                         <p class="mt-3"><span t-field="doc.notes"/></p>
                         <p class="text-muted">Signature: ______________________________</p>
+                        <t t-set="scan_record" t-value="doc"/>
+                        <t t-call="vuma_retail_ops.document_scan_code"/>
                     </div>
                 </t>
             </t>
@@ -463,18 +519,23 @@
                         <div><strong>Payment date:</strong> <span t-field="doc.date"/></div>
                         <div><strong>Journal:</strong> <span t-field="doc.journal_id.name"/></div>
                         <table class="table table-sm mt-3">
-                            <thead><tr><th>Supplier</th><th>Bill</th><th>Due</th><th class="text-end">Amount</th><th>Payment</th></tr></thead>
+                            <thead><tr><th>Supplier</th><th>Bill</th><th>Due</th><th>Terms</th><th class="text-end">Amount</th><th class="text-end">Discount</th><th class="text-end">Net</th><th>Payment</th></tr></thead>
                             <tbody>
                                 <tr t-foreach="doc.line_ids.filtered('is_selected')" t-as="line">
                                     <td><span t-field="line.partner_id.name"/></td>
                                     <td><span t-field="line.move_id.name"/></td>
                                     <td><span t-field="line.invoice_date_due"/></td>
+                                    <td><span t-field="line.invoice_payment_term_id.name"/></td>
                                     <td class="text-end"><span t-field="line.amount"/></td>
+                                    <td class="text-end"><span t-field="line.discount_amount"/></td>
+                                    <td class="text-end"><span t-field="line.pay_amount"/></td>
                                     <td><span t-field="line.payment_id.name"/></td>
                                 </tr>
                             </tbody>
                         </table>
                         <p><strong>Total:</strong> <span t-field="doc.total_amount"/></p>
+                        <p><strong>Discounts:</strong> <span t-field="doc.total_discount"/></p>
+                        <p><strong>Net amount:</strong> <span t-field="doc.total_pay"/></p>
                     </div>
                 </t>
             </t>

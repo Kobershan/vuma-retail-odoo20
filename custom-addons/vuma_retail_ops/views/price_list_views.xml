@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Price lists: the small catalogue behind the Price list column on the
+    product's Prices tab and the allowed price lists on a customer profile.
+-->
+<odoo>
+
+    <record id="view_vuma_price_list_list" model="ir.ui.view">
+        <field name="name">vuma.price.list.list</field>
+        <field name="model">vuma.price.list</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="intercompany" widget="boolean_toggle"/>
+                <field name="product_line_count" readonly="1"/>
+                <field name="active" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_price_list_form" model="ir.ui.view">
+        <field name="name">vuma.price.list.form</field>
+        <field name="model">vuma.price.list</field>
+        <field name="arch" type="xml">
+            <form string="Price List">
+                <sheet>
+                    <widget name="web_ribbon" title="Archived"
+                            bg_color="text-bg-danger"
+                            invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="COD Price List"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="sequence"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="intercompany"/>
+                            <field name="product_line_count" readonly="1"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-light border" role="note">
+                        A price list is a list of prices an item carries on the
+                        <b>Prices</b> tab, and one a customer may be charged on
+                        (set on the customer's profile). Every customer starts
+                        with <b>COD</b> and <b>Account</b>; tick
+                        <b>Intercompany Only</b> here for lists that may only be
+                        charged to our own stores in the group &#8212; a
+                        customer can only be given such a list once the partner
+                        carries the <b>Intercompany</b> tag.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vuma_price_list_search" model="ir.ui.view">
+        <field name="name">vuma.price.list.search</field>
+        <field name="model">vuma.price.list</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="code"/>
+                <filter string="Archived" name="inactive"
+                        domain="[('active', '=', False)]"/>
+                <group>
+                    <filter string="Intercompany" name="group_intercompany"
+                            domain="[('intercompany', '=', True)]"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_vuma_price_list" model="ir.actions.act_window">
+        <field name="name">Price Lists</field>
+        <field name="res_model">vuma.price.list</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_price_list_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add a price list
+            </p>
+            <p>
+                COD, Account and Intercompany come with the system. Add a list
+                here when a new kind of price is needed, then price items on it
+                from a product's Prices tab.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="menu_vuma_price_list"
+              name="Price Lists"
+              parent="vuma_retail_ops.menu_vuma_config"
+              action="action_vuma_price_list"
+              sequence="8"/>
+
+</odoo>

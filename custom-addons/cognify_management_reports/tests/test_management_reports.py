@@ -126,16 +126,31 @@ class TestManagementReports(TransactionCase):
             })
         return employee
 
+    @staticmethod
+    def _three_days_in_one_month():
+        """Three consecutive past days that all fall in the same month.
+
+        Running on the 1st to 3rd of a month would otherwise straddle a
+        month boundary, and only the shifts inside the queried month would
+        be counted.
+        """
+        today = date.today()
+        if today.day >= 4:
+            return [today - timedelta(days=d) for d in (3, 2, 1)]
+        first = date(today.year, today.month, 1)
+        return [first - timedelta(days=d) for d in (3, 2, 1)]
+
     def test_hours_and_overtime_are_counted_per_shift(self):
         """Overtime is the part of a shift past eight hours, not the month."""
+        days = self._three_days_in_one_month()
         employee = self._employee_with_attendance([
-            (date.today() - timedelta(days=3), 8.0),    # normal
-            (date.today() - timedelta(days=2), 10.0),   # 2 over
-            (date.today() - timedelta(days=1), 9.0),    # 1 over
+            (days[0], 8.0),    # normal
+            (days[1], 10.0),   # 2 over
+            (days[2], 9.0),    # 1 over
         ])
         row = self.env['cognify.staff.report'].search([
             ('employee_id', '=', employee.id),
-            ('month', '=', date(date.today().year, date.today().month, 1)),
+            ('month', '=', date(days[0].year, days[0].month, 1)),
         ], limit=1)
         self.assertTrue(row, 'no row for this month')
         self.assertEqual(row.shifts, 3)

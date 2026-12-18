@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="vuma_tj_payment_link_list" model="ir.ui.view">
+        <field name="name">vuma.tj.payment.link.list</field>
+        <field name="model">vuma.tj.payment.link</field>
+        <field name="arch" type="xml">
+            <list string="Payment Links"
+                  decoration-success="state == 'done'"
+                  decoration-muted="state in ('expired', 'canceled')">
+                <field name="partner_id"/>
+                <field name="description"/>
+                <field name="amount"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="state"/>
+                <field name="expires_at"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="vuma_tj_payment_link_form" model="ir.ui.view">
+        <field name="name">vuma.tj.payment.link.form</field>
+        <field name="model">vuma.tj.payment.link</field>
+        <field name="arch" type="xml">
+            <form string="Payment Link">
+                <header>
+                    <button name="action_cancel" type="object" string="Cancel"
+                            invisible="state not in ('draft', 'pending')"/>
+                    <button name="action_regenerate_token" type="object" string="New Link"
+                            invisible="state not in ('draft', 'pending')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,pending,done"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="company_id"/>
+                            <field name="amount"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="provider_id"/>
+                            <field name="description"/>
+                            <field name="expires_at"/>
+                            <field name="used_at"/>
+                        </group>
+                    </group>
+                    <group string="Pay Link">
+                        <field name="pay_url" widget="url" readonly="1"/>
+                        <field name="token" invisible="1"/>
+                        <field name="payment_id" readonly="1"/>
+                    </group>
+                    <group string="Invoices settled by this link">
+                        <field name="invoice_ids" nolabel="1" colspan="2"
+                               context="{'move_type': 'out_invoice'}"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="vuma_tj_payment_link_action" model="ir.actions.act_window">
+        <field name="name">Payment Links</field>
+        <field name="res_model">vuma.tj.payment.link</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create a payment link</p>
+            <p>
+                A payment link sends the customer to the Transaction Junction card page for the
+                open invoices it names. Open a customer invoice and press <b>Payment Link</b> to
+                build one.
+            </p>
+        </field>
+    </record>
+
+    <menuitem id="menu_vuma_tj_payment_link"
+              name="Payment Links"
+              parent="account.menu_finance_receivables"
+              action="vuma_tj_payment_link_action"
+              sequence="30"/>
+
+</odoo>

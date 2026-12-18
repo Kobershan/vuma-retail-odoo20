@@ -38,6 +38,12 @@ app first; the API answers `mfa_required: true`.
 
 All responses are JSON. Keys are `snake_case`.
 
+The Android apps identify themselves with the `X-Vuma-App` header (`reps`,
+`office`, `dispatch`, `receiving`, `picking`). Product pack rows always carry
+pack sizes and selling prices; `landed_cost`, `gross_profit_percent`,
+`markup_percent` and `markup_value` are included only for manager/owner/admin
+accounts and are stripped whenever `X-Vuma-App: reps` is sent.
+
 The web client of this install is branded to the `/vuma` path
 (`/vuma/<path:subpath>` in `web/controllers/home.py`), while these API routes
 live one level below it at `/vuma/mobile/*`. Odoo sees the full URL path, so a

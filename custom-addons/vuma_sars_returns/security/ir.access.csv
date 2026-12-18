@@ -1,0 +1,12 @@
+id,name,model_id:id,group_id:id,operation,domain
+access_sars_return_user,SARS return read,model_vuma_sars_return,base.group_user,r,
+access_sars_return_finance,SARS returns,model_vuma_sars_return,vuma_retail_ops.group_vuma_finance_manager,crud,
+access_sars_return_owner,SARS returns owner,model_vuma_sars_return,vuma_retail_ops.group_vuma_owner,crud,
+access_sars_wizard_finance,SARS calendar wizard,model_vuma_sars_generate_wizard,vuma_retail_ops.group_vuma_finance_manager,crud,
+access_sars_wizard_owner,SARS calendar wizard owner,model_vuma_sars_generate_wizard,vuma_retail_ops.group_vuma_owner,crud,
+access_sars_config_user,SARS config read,model_vuma_sars_config,base.group_user,r,
+access_sars_config_finance,SARS config finance,model_vuma_sars_config,vuma_retail_ops.group_vuma_finance_manager,crud,
+access_sars_config_owner,SARS config owner,model_vuma_sars_config,vuma_retail_ops.group_vuma_owner,crud,
+access_sars_submission_user,SARS submission read,model_vuma_sars_submission,base.group_user,r,
+access_sars_submission_finance,SARS submissions finance,model_vuma_sars_submission,vuma_retail_ops.group_vuma_finance_manager,crud,
+access_sars_submission_owner,SARS submissions owner,model_vuma_sars_submission,vuma_retail_ops.group_vuma_owner,crud,

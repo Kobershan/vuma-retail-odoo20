@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_vuma_engagement" model="ir.ui.view">
+        <field name="name">res.partner.form.vuma.engagement</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Documents &amp; Engagement" name="vuma_engagement">
+                    <group>
+                        <group string="Document Delivery">
+                            <field name="vuma_account_rep_id"/>
+                            <field name="vuma_doc_contact"/>
+                            <field name="vuma_auto_send_documents"/>
+                            <field name="vuma_statement_status"/>
+                            <field name="vuma_statement_last_sent_on"/>
+                            <button name="action_vuma_supplier_booking_link" type="object"
+                                    string="Open Supplier Booking Link" class="btn-secondary"
+                                    invisible="not supplier_rank"/>
+                        </group>
+                        <group string="WhatsApp">
+                            <field name="vuma_whatsapp_number"/>
+                            <field name="vuma_whatsapp_e164"/>
+                            <field name="vuma_whatsapp_state"/>
+                            <field name="vuma_whatsapp_verified_at"/>
+                            <field name="vuma_whatsapp_opt_in_source"/>
+                            <button name="action_vuma_send_whatsapp_verification" type="object"
+                                    string="Send WhatsApp Verification Code" class="btn-secondary"
+                                    invisible="not vuma_whatsapp_number"/>
+                            <button name="action_vuma_confirm_whatsapp" type="object"
+                                    string="Confirm Last Code (Office)"
+                                    class="btn-secondary" invisible="vuma_whatsapp_state != 'pending'"/>
+                        </group>
+                    </group>
+                    <group string="Visit Frequency">
+                        <field name="vuma_visit_count_90d"/>
+                        <field name="vuma_last_visit_on"/>
+                        <field name="vuma_avg_visit_interval_days"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

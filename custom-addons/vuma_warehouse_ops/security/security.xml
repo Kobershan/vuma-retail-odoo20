@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_vuma_warehouse_staff" model="res.groups">
+        <field name="name">Vuma Warehouse Staff</field>
+        <field name="implied_ids" eval="[(4, ref('stock.group_stock_user'))]"/>
+    </record>
+    <record id="group_vuma_warehouse_manager" model="res.groups">
+        <field name="name">Vuma Warehouse Manager</field>
+        <field name="implied_ids" eval="[(4, ref('group_vuma_warehouse_staff')),
+                                          (4, ref('vuma_retail_ops.group_vuma_ops_manager'))]"/>
+    </record>
+</odoo>

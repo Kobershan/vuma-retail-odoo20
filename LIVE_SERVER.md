@@ -72,7 +72,111 @@ sshpass -e ssh -o StrictHostKeyChecking=no \
 Verify afterwards: container `vuma-odoo` healthy, `https://102-68-97-93.sslip.io/vuma/`
 returns 200, and `ir.module.module` shows the new version for the addon.
 
-Live code state: `vuma_picking_slip` **1.7.0** deployed 2026-11-02.
+Live code state (2026-12-18): `vuma_retail_ops` **2.4.0** deployed with the
+pack-size Retail Price Calculator table (landed cost, gross profit %, markup %,
+markup value, new selling prices excluding/including VAT, VAT %, current
+selling price and activate), migration `2.4.0` filled pricing on the 10
+existing pack rows; `vuma_mobile_api` **1.1.0** serves the pack pricing table
+and strips cost/markup from the field-rep app (`X-Vuma-App: reps`, plus any
+non-manager account); `cognify_admin_shell` **1.3.8**; `vuma_multi_tenant`
+**2.2.3**; `customer_engagement`, `vuma_import_middleware`,
+`vuma_sars_returns`, `vuma_store_dashboard` and `vuma_warehouse_ops` are
+installed. Earlier: `vuma_picking_slip` **1.7.0** deployed 2026-11-02;
+`vuma_pos_mixed_basket` **1.0.0** deployed 2026-11-05; `vuma_pos_policy`
+**1.0.0** (20.0.1.0.0) deployed 2026-11-08 — see below. Database backup before
+the 2026-12-18 upgrade is `/root/vuma-backup-before-pack-pricing-20261218-144458.dump`.
+
+## POS discount policy (deployed 2026-11-08)
+
+`vuma_pos_policy` makes the till a **no-manual-discount** POS:
+
+* line discounts and global discounts are forced **off** on every
+  `pos.config` (existing and new); trying to switch them back on in Settings
+  raises a clear error;
+* **Price Control** is forced **on**, so only POS managers can change a
+  product price at the till (a manager price override is the authorised
+  "special");
+* a server-side constraint rejects any `pos.order.line.discount` that is not
+  a configured special (loyalty reward line, global-discount product line, a
+  line paying an existing sale order, or a refund) — an old cached till, an
+  offline client or an RPC call cannot smuggle a discount through;
+* the discount **barcode** action is also blocked in the POS UI;
+* configured specials keep working: pricelist rules change the POS price
+  (no `discount` field involved), loyalty/promotion rewards are recognised;
+* the back-office product/customer caps from `vuma_retail_ops` are **not**
+  applied at the till — the module deliberately has no dependency on
+  `vuma_retail_ops`, so account-specific arrangements cannot follow a
+  customer into the shop.
+
+Install (live has `point_of_sale` already; `--skip-auto-install` keeps
+`pos_loyalty`/`pos_discount` uninstalled, which is the desired state):
+
+```bash
+docker compose --env-file deploy/bundle/.env exec -T odoo \
+    odoo -c /var/lib/odoo/odoo.conf -d vuma_retail -i vuma_pos_policy \
+    --stop-after-init --workers=0 --skip-auto-install
+docker compose --env-file deploy/bundle/.env restart odoo
+```
+
+Verified live 2026-11-08: module installed `20.0.1.0.0`; `pos.config`,
+`pos.session` and `pos.order` counts still 0 (no till opened yet); a shell
+probe (rolled back) showed a new config forced to `manual_discount=False`,
+`module_pos_discount=False`, `restrict_price_control=True`, all three
+policy-breaking writes rejected with `UserError`, a `discount=10` POS line
+rejected with `ValidationError` and a zero-discount line accepted; no cap or
+price-list fields exist on any POS model; the production POS asset bundle
+compiles with the policy JS in it. The unit suite is 6 tests green
+(`vuma_pos_policy`) plus the full 154-test `vuma_retail_ops` suite green with
+POS installed.
+
+## Mixed basket POS (deployed 2026-11-05)
+
+`vuma_pos_mixed_basket` gives the till one basket for both trading companies:
+one total, one payment, then two company sales, two invoices and two till
+slips from a single checkout. Setup (create the till on Trade Rite, switch on
+**Mixed Basket Till** in its settings, make cashiers members of both
+companies) is described in
+`custom-addons/vuma_pos_mixed_basket/README.md`.
+
+Deploy was a **first install**, so it also pulled in the dependencies
+`point_of_sale` and `pos_stock` (the live database had no POS before). The
+usual update path from here is the standard snippet above with
+`-u vuma_pos_mixed_basket`; the module's `init()` re-widens the company
+record rules on every run, so statement access stays fixed automatically.
+After a deploy, hard-refresh the browsers (Ctrl+Shift+R) so they pick up the
+new frontend bundle.
+
+### One-time live-database repairs done during that install
+
+The install failed three times until the live database was repaired — each
+failure rolled back cleanly. These are **already done**; they only need
+redoing if the database is ever restored from a backup taken before
+2026-11-05:
+
+1. **`digest.digest_digest_default` was missing** (the default periodic digest
+   had been deleted), and `point_of_sale`'s data file hard-references it.
+   Recreated by loading `digest/data/digest_tips_data.xml` in `init` mode via
+   `odoo shell`, then set to `deactivated` so the digest cron mails nobody.
+
+2. **`loyalty.gift_card_program` (plus its reward and rule) had been deleted**,
+   and `pos_loyalty` (auto-installed next to `point_of_sale`) references the
+   program. Recreated **archived** (`active=False`) so the gift-card flow
+   stays off for the business while the xmlid anchor exists. `pos_loyalty`
+   itself remains uninstalled — that is the desired state.
+
+3. **`pos_sale` was not installed while `pos_repair` was** (auto-install
+   asymmetry), and `pos_repair`'s picking override reads
+   `pos.order.line.sale_order_line_id`, a field only `pos_sale` defines —
+   every POS picking would have crashed. Installed `pos_sale` explicitly;
+   live now has the same `pos_sale` + `pos_repair` + `pos_stock` combo as the
+   validated dev database.
+
+Verified after deploy: modules installed (`point_of_sale`, `pos_stock`,
+`pos_sale`, `vuma_pos_mixed_basket`; `pos_loyalty` uninstalled), statement
+rules 534/538 widened, both frontend bundles (debug and minified) compile and
+contain the mixed-basket code, and the end-to-end script
+`ops_check_vuma_mixed_basket_pos.py` run against live passes all 57 checks
+(and rolls back — it leaves no data behind).
 
 ## Database fixes over HTTP (no SSH required)
 

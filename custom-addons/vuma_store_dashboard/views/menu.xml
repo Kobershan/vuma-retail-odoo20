@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_vuma_store_dashboard" model="ir.actions.act_url">
+        <field name="name">Dashboard</field>
+        <field name="url">/vuma/dashboard</field>
+        <field name="target">self</field>
+    </record>
+    <menuitem id="menu_vuma_store_dashboard" name="Dashboard"
+              action="action_vuma_store_dashboard" sequence="1"/>
+
+    <!-- One dashboard only: hide the other dashboard menus. Their detailed
+         report screens remain available; every chart now lives on the single
+         Vuma Dashboard. -->
+    <record id="account.menu_board_journal_1" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="board.menu_board_my_dash" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="hr_attendance.menu_hr_attendance_view_dashboard" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="maintenance.menu_m_dashboard" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="point_of_sale.menu_pos_dashboard" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="spreadsheet_dashboard.spreadsheet_dashboard_menu_root" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="vuma_retail_ops.menu_exception" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="vuma_retail_ops.menu_report_exception" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="cognify_management_reports.menu_cognify_all_reports" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+</odoo>

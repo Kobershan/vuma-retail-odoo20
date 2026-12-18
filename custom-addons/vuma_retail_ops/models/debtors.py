@@ -265,6 +265,13 @@ class VumaStatementWizard(models.TransientModel):
 
     def action_print(self):
         self.ensure_one()
+        # Prefer the format-driven print when this document type has one, so
+        # what comes out of the printer matches what was laid out in
+        # Document Formats.
+        if self.env['vuma.document.format'].for_document_type('statement'):
+            return self.env.ref(
+                'vuma_retail_ops.action_report_formatted_statement'
+            ).report_action(self, config=False)
         return self.env.ref(
             'vuma_retail_ops.action_report_debtor_statement').report_action(self)
 
@@ -355,6 +362,13 @@ class VumaDunningLetter(models.Model):
 
     def action_print(self):
         self.ensure_one()
+        # Prefer the format-driven print when this document type has one, so
+        # the letter carries the layout built in Document Formats.
+        if self.env['vuma.document.format'].for_document_type(
+                'letter_of_demand'):
+            return self.env.ref(
+                'vuma_retail_ops.action_report_formatted_letter'
+            ).report_action(self, config=False)
         return self.env.ref(
             'vuma_retail_ops.action_report_dunning_letter').report_action(self)
 

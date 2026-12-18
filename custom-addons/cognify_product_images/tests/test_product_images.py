@@ -83,9 +83,18 @@ class TestProductImages(TransactionCase):
         cls.parameters = cls.env['ir.config_parameter'].sudo()
         cls.qweb = cls.env['ir.qweb']
 
-        cls.stock_location = cls.env.ref('stock.stock_location_stock')
+        # The standard warehouse xmlids (stock_location_stock, picking_type_out)
+        # are gone from this database -- the original Odoo warehouse was
+        # replaced -- so fall back to the records of the live warehouse itself.
+        warehouse = cls.env['stock.warehouse'].search(
+            [('company_id', '=', cls.env.ref('base.main_company').id)], limit=1)
+        cls.stock_location = cls.env.ref(
+            'stock.stock_location_stock', raise_if_not_found=False) \
+            or warehouse.lot_stock_id
         cls.customers_location = cls.env.ref('stock.stock_location_customers')
-        cls.out_picking_type = cls.env.ref('stock.picking_type_out')
+        cls.out_picking_type = cls.env.ref(
+            'stock.picking_type_out', raise_if_not_found=False) \
+            or warehouse.out_type_id
 
         cls.plain_product = cls.env['product.product'].create({
             'name': 'Picture Test: no picture',

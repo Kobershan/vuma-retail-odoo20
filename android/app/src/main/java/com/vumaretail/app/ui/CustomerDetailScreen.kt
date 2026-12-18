@@ -43,6 +43,7 @@ import com.vumaretail.app.ui.components.StatusPill
 import com.vumaretail.app.ui.components.formatMoney
 import com.vumaretail.app.ui.components.formatServerDate
 import com.vumaretail.app.ui.theme.VumaOrange
+import java.util.Locale
 
 @Composable
 fun CustomerDetailScreen(
@@ -107,6 +108,8 @@ fun CustomerDetailContent(
     val customer = rememberCustomer(entity)
     var showPayment by remember { mutableStateOf(false) }
     var showCredit by remember { mutableStateOf(false) }
+    var showEdit by remember { mutableStateOf(false) }
+    var showSignature by remember { mutableStateOf(false) }
     val symbol = selectedCompany?.currencySymbol ?: "R"
     val decimals = selectedCompany?.decimalPlaces ?: 2
     val position = selectedCompany?.currencyPosition ?: "before"
@@ -177,6 +180,17 @@ fun CustomerDetailContent(
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
+                    onClick = { showEdit = true },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Edit customer") }
+                OutlinedButton(
+                    onClick = { showSignature = true },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Customer signature") }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
                     onClick = { showPayment = true },
                     modifier = Modifier.weight(1f),
                     enabled = entity.active,
@@ -187,6 +201,36 @@ fun CustomerDetailContent(
                     enabled = entity.active,
                 ) { Text("Credit note") }
             }
+        }
+
+        if (showEdit && customer != null) {
+            CustomerEditDialog(
+                customer = customer,
+                onDismiss = { showEdit = false },
+                onSave = { request ->
+                    vm.updateCustomer(customer.id, request)
+                    showEdit = false
+                },
+            )
+        }
+
+        if (showSignature && customer != null) {
+            SignatureDialog(
+                customer = customer,
+                deliveries = customer.deliveries,
+                onDismiss = { showSignature = false },
+                onSave = { pickingId, invoiceId, name, signature, email, notes ->
+                    vm.captureSignature(
+                        pickingId = pickingId,
+                        invoiceId = invoiceId,
+                        name = name,
+                        signatureBase64 = signature,
+                        email = email,
+                        notes = notes,
+                    )
+                    showSignature = false
+                },
+            )
         }
 
         if (showPayment && customer != null) {
@@ -423,6 +467,31 @@ fun CustomerDetailContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = listOfNotNull(
+                                delivery.deliveryStarted?.takeIf { it.isNotBlank() }
+                                    ?.let { "Started ${formatServerDate(it)}" },
+                                if (delivery.durationMinutes > 0.0) {
+                                    "Duration ${String.format(Locale.US, "%.0f", delivery.durationMinutes)} min"
+                                } else {
+                                    null
+                                },
+                            ).joinToString(" · ").ifBlank { "Not started yet" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (delivery.deliveryStarted.isNullOrBlank() &&
+                            delivery.state !in listOf("done", "cancel")
+                        ) {
+                            OutlinedButton(onClick = { vm.startDelivery(delivery.id) }) {
+                                Text("Start delivery", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }

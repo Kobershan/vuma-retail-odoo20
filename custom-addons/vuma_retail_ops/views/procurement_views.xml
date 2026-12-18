@@ -564,7 +564,13 @@
         <field name="arch" type="xml">
             <form>
                 <header>
-                    <button name="action_load_bills" string="Load Due Bills" type="object"
+                    <button name="action_load_bills" string="Load Bills" type="object"
+                            class="btn-secondary" invisible="state != 'draft'"/>
+                    <button name="action_apply_terms_discount" string="Apply Terms Discounts" type="object"
+                            class="btn-secondary" invisible="state != 'draft'"/>
+                    <button name="action_select_all" string="Select All Bills" type="object"
+                            class="btn-secondary" invisible="state != 'draft'"/>
+                    <button name="action_clear_selection" string="Clear Selection" type="object"
                             class="btn-secondary" invisible="state != 'draft'"/>
                     <button name="action_approve" string="Approve" type="object"
                             class="btn-primary" invisible="state != 'draft'"/>
@@ -579,13 +585,18 @@
                     <group>
                         <group>
                             <field name="date"/>
-                            <field name="date_to"/>
+                            <field name="load_mode"/>
+                            <field name="date_to" invisible="load_mode != 'due'"/>
+                            <field name="apply_terms_discount"/>
+                            <field name="discount_writeoff_account_id"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                         </group>
                         <group>
                             <field name="journal_id"/>
                             <field name="payment_method_line_id"/>
                             <field name="total_amount"/>
+                            <field name="total_discount"/>
+                            <field name="total_pay"/>
                             <field name="approved_by_id" readonly="1"/>
                             <field name="approved_date" readonly="1"/>
                             <field name="currency_id" invisible="1"/>
@@ -595,8 +606,14 @@
                         <list editable="bottom">
                             <field name="move_id"/>
                             <field name="partner_id"/>
+                            <field name="invoice_payment_term_id"/>
                             <field name="invoice_date_due"/>
-                            <field name="amount" sum="Selected"/>
+                            <field name="discount_date"/>
+                            <field name="amount_residual" sum="Outstanding"/>
+                            <field name="amount" sum="Settled"/>
+                            <field name="discount_amount" sum="Discount"/>
+                            <field name="discount_percent"/>
+                            <field name="pay_amount" sum="Net to Pay"/>
                             <field name="currency_id" column_invisible="1"/>
                             <field name="is_selected"/>
                             <field name="payment_id" readonly="1"/>

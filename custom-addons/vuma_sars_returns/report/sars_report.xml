@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_sars_return" model="ir.actions.report">
+        <field name="name">SARS Return Worksheet</field>
+        <field name="model">vuma.sars.return</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vuma_sars_returns.report_sars_return</field>
+        <field name="print_report_name">'SARS %s - %s' % (dict(object._fields['return_type'].selection).get(object.return_type), object.period_label)</field>
+    </record>
+
+    <template id="report_sars_return">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>SARS Return Worksheet</h2>
+                        <table class="table table-sm">
+                            <tr><th>Reference</th><td><span t-field="doc.name"/></td></tr>
+                            <tr><th>Return</th><td><span t-field="doc.return_type"/></td></tr>
+                            <tr><th>Period</th><td><span t-field="doc.period_label"/> (<span t-field="doc.date_from"/> to <span t-field="doc.date_to"/>)</td></tr>
+                            <tr><th>Due Date</th><td><span t-field="doc.due_date"/></td></tr>
+                            <tr><th>Status</th><td><span t-field="doc.state"/></td></tr>
+                            <tr><th>SARS Reference</th><td><span t-field="doc.sars_reference"/></td></tr>
+                        </table>
+
+                        <t t-if="doc.return_type == 'vat201'">
+                            <h3>VAT201</h3>
+                            <table class="table table-sm">
+                                <tr><th>[1] Standard rated supplies</th><td><span t-field="doc.vat_standard_supplies"/></td></tr>
+                                <tr><th>[2] Zero rated supplies</th><td><span t-field="doc.vat_zero_supplies"/></td></tr>
+                                <tr><th>[2A] Zero rated exports</th><td><span t-field="doc.vat_zero_exports"/></td></tr>
+                                <tr><th>[3] Exempt supplies</th><td><span t-field="doc.vat_exempt_supplies"/></td></tr>
+                                <tr><th>[4] Total supplies</th><td><span t-field="doc.vat_total_supplies"/></td></tr>
+                                <tr><th>[5] Output VAT</th><td><span t-field="doc.vat_output_tax"/></td></tr>
+                                <tr><th>[6] Input VAT - capital goods</th><td><span t-field="doc.vat_input_capital"/></td></tr>
+                                <tr><th>[7] Input VAT - other goods</th><td><span t-field="doc.vat_input_other"/></td></tr>
+                                <tr><th>[8] Input VAT - services</th><td><span t-field="doc.vat_input_services"/></td></tr>
+                                <tr><th>[9] Total input VAT</th><td><span t-field="doc.vat_total_input"/></td></tr>
+                                <tr><th>[11] Credit brought forward</th><td><span t-field="doc.vat_credit_brought_forward"/></td></tr>
+                                <tr><th>[10] VAT payable / refundable</th><td><span t-field="doc.vat_net"/></td></tr>
+                            </table>
+                        </t>
+                        <t t-if="doc.return_type in ('emp201', 'emp501')">
+                            <h3>Employer Declaration</h3>
+                            <table class="table table-sm">
+                                <tr><th>PAYE</th><td><span t-field="doc.paye_amount"/></td></tr>
+                                <tr><th>UIF</th><td><span t-field="doc.uif_amount"/></td></tr>
+                                <tr><th>SDL</th><td><span t-field="doc.sdl_amount"/></td></tr>
+                                <tr><th>Gross payroll</th><td><span t-field="doc.gross_payroll"/></td></tr>
+                                <tr><th>Employees</th><td><span t-field="doc.employee_count"/></td></tr>
+                            </table>
+                        </t>
+                        <t t-if="doc.return_type in ('irp6', 'itr14', 'cipc', 'other')">
+                            <h3>Tax Calculation</h3>
+                            <table class="table table-sm">
+                                <tr><th>Taxable income</th><td><span t-field="doc.taxable_income"/></td></tr>
+                                <tr><th>Estimated tax</th><td><span t-field="doc.estimated_tax"/></td></tr>
+                                <tr><th>Tax credits</th><td><span t-field="doc.tax_credits"/></td></tr>
+                                <tr><th>Turnover</th><td><span t-field="doc.turnover"/></td></tr>
+                                <tr><th>Other amount</th><td><span t-field="doc.other_amount"/></td></tr>
+                            </table>
+                        </t>
+                        <table class="table table-sm">
+                            <tr><th>Amount due</th><td><span t-field="doc.amount_due"/></td></tr>
+                            <tr><th>Penalty</th><td><span t-field="doc.penalty_amount"/></td></tr>
+                            <tr><th>Interest</th><td><span t-field="doc.interest_amount"/></td></tr>
+                            <tr><th>Paid</th><td><span t-field="doc.amount_paid"/></td></tr>
+                            <tr><th>Balance due</th><td><span t-field="doc.balance_due"/></td></tr>
+                        </table>
+                        <h4>Working Papers / Notes</h4>
+                        <p t-field="doc.notes"/>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

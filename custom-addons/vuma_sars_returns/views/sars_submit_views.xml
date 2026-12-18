@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_sars_config_list" model="ir.ui.view">
+        <field name="name">vuma.sars.config.list</field>
+        <field name="model">vuma.sars.config</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="environment"/>
+                <field name="base_url"/>
+                <field name="auth_type"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_sars_config_form" model="ir.ui.view">
+        <field name="name">vuma.sars.config.form</field>
+        <field name="model">vuma.sars.config</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_test_connection" string="Test Connection"
+                            type="object" class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="environment"/>
+                            <field name="active"/>
+                            <field name="base_url"/>
+                            <field name="submit_path"/>
+                            <field name="content_type"/>
+                            <field name="timeout"/>
+                            <field name="verify_ssl"/>
+                        </group>
+                        <group string="Authentication">
+                            <field name="auth_type"/>
+                            <field name="token" password="True" invisible="auth_type != 'bearer'"/>
+                            <field name="username" invisible="auth_type != 'basic'"/>
+                            <field name="password" password="True" invisible="auth_type != 'basic'"/>
+                            <field name="api_key_header" invisible="auth_type != 'api_key'"/>
+                            <field name="api_key" password="True" invisible="auth_type != 'api_key'"/>
+                            <field name="token_url" invisible="auth_type != 'oauth2'"/>
+                            <field name="client_id" invisible="auth_type != 'oauth2'"/>
+                            <field name="client_secret" password="True" invisible="auth_type != 'oauth2'"/>
+                            <field name="scope" invisible="auth_type != 'oauth2'"/>
+                        </group>
+                    </group>
+                    <group string="TLS / Client Certificate">
+                        <field name="tls_certificate"/>
+                        <field name="tls_certificate_filename" invisible="not tls_certificate"/>
+                        <field name="tls_certificate_password" password="True" invisible="not tls_certificate"/>
+                    </group>
+                    <group string="Advanced">
+                        <field name="extra_headers"/>
+                        <field name="request_template"/>
+                        <field name="response_reference_path"/>
+                        <field name="last_test_result" readonly="1"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_sars_config" model="ir.actions.act_window">
+        <field name="name">SARS API Configuration</field>
+        <field name="res_model">vuma.sars.config</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="view_sars_submission_list" model="ir.ui.view">
+        <field name="name">vuma.sars.submission.list</field>
+        <field name="model">vuma.sars.submission</field>
+        <field name="arch" type="xml">
+            <list decoration-success="state == 'success'" decoration-danger="state == 'failed'">
+                <field name="create_date"/>
+                <field name="return_id"/>
+                <field name="attempt_number"/>
+                <field name="state"/>
+                <field name="response_code"/>
+                <field name="sars_reference"/>
+                <field name="duration_ms"/>
+                <field name="user_id"/>
+                <field name="error_message"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_sars_submission_form" model="ir.ui.view">
+        <field name="name">vuma.sars.submission.form</field>
+        <field name="model">vuma.sars.submission</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="return_id"/>
+                            <field name="config_id"/>
+                            <field name="state"/>
+                            <field name="sars_reference"/>
+                            <field name="response_code"/>
+                        </group>
+                        <group>
+                            <field name="user_id"/>
+                            <field name="attempt_number"/>
+                            <field name="duration_ms"/>
+                            <field name="create_date"/>
+                            <field name="request_url"/>
+                        </group>
+                    </group>
+                    <group string="Error">
+                        <field name="error_message"/>
+                    </group>
+                    <notebook>
+                        <page string="Request"><field name="request_body"/></page>
+                        <page string="Response"><field name="response_body"/></page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_sars_submission" model="ir.actions.act_window">
+        <field name="name">SARS Submission Log</field>
+        <field name="res_model">vuma.sars.submission</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_sars_config" name="SARS API Configuration"
+              parent="menu_sars_root" action="action_sars_config" sequence="90"
+              groups="vuma_retail_ops.group_vuma_finance_manager,vuma_retail_ops.group_vuma_owner"/>
+    <menuitem id="menu_sars_submissions" name="Submission Log"
+              parent="menu_sars_root" action="action_sars_submission" sequence="95"/>
+</odoo>

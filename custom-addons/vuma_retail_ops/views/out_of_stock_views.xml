@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_vuma_oos_report_list" model="ir.ui.view">
+        <field name="name">vuma.out.of.stock.report.list</field>
+        <field name="model">vuma.out.of.stock.report</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="line_count"/>
+                <field name="rfq_count"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'rfqs_sent'"
+                       decoration-success="state == 'ordered'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_oos_report_form" model="ir.ui.view">
+        <field name="name">vuma.out.of.stock.report.form</field>
+        <field name="model">vuma.out.of.stock.report</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_scan" string="Scan Stock" type="object"
+                            class="btn-secondary"/>
+                    <button name="action_generate_rfqs" string="Create &amp; Email RFQs"
+                            type="object" class="btn-primary"/>
+                    <button name="action_view_rfqs" string="View RFQs" type="object"
+                            invisible="not rfq_ids"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,scanned,rfqs_sent,ordered"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="line_count"/>
+                            <field name="supplier_line_count"/>
+                            <field name="rfq_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Out-of-Stock Items" name="lines">
+                            <field name="line_ids" readonly="1">
+                                <list decoration-danger="qty_available &lt;= 0"
+                                      decoration-success="state == 'ordered'">
+                                    <field name="product_id"/>
+                                    <field name="qty_available"/>
+                                    <field name="qty_free"/>
+                                    <field name="qty_to_order" readonly="1"/>
+                                    <field name="uom_id" groups="uom.group_uom"/>
+                                    <field name="supplier_count"/>
+                                    <field name="supplier_id"/>
+                                    <field name="purchase_order_id"/>
+                                    <field name="state" widget="badge"/>
+                                    <button name="action_choose_supplier"
+                                            string="Choose Supplier / Convert to PO"
+                                            type="object" class="btn-primary"
+                                            invisible="state == 'ordered'"/>
+                                    <button name="action_convert_best_rfq"
+                                            string="Use Cheapest"
+                                            type="object"
+                                            invisible="state == 'ordered'"/>
+                                    <button name="action_view_rfqs"
+                                            string="RFQs" type="object"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notes" name="notes">
+                            <field name="notes"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_vuma_out_of_stock_report" model="ir.actions.act_window">
+        <field name="name">Out-of-Stock Report</field>
+        <field name="res_model">vuma.out.of.stock.report</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Run an out-of-stock check</p>
+            <p>Create a report to find items at or below zero stock and email supplier RFQs.</p>
+        </field>
+    </record>
+
+    <record id="action_vuma_oos_run_now" model="ir.actions.server">
+        <field name="name">Run Out-of-Stock Check</field>
+        <field name="model_id" ref="model_vuma_out_of_stock_report"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_generate_report()</field>
+    </record>
+
+    <record id="view_vuma_oos_line_list" model="ir.ui.view">
+        <field name="name">vuma.out.of.stock.line.list</field>
+        <field name="model">vuma.out.of.stock.line</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="qty_available &lt;= 0"
+                  decoration-success="state == 'ordered'">
+                <field name="product_id"/>
+                <field name="report_id"/>
+                <field name="qty_available"/>
+                <field name="qty_to_order"/>
+                <field name="supplier_count"/>
+                <field name="supplier_id"/>
+                <field name="purchase_order_id"/>
+                <field name="state" widget="badge"/>
+                <button name="action_choose_supplier" string="Choose Supplier / Convert to PO"
+                        type="object" class="btn-primary" invisible="state == 'ordered'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_oos_line_form" model="ir.ui.view">
+        <field name="name">vuma.out.of.stock.line.form</field>
+        <field name="model">vuma.out.of.stock.line</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_choose_supplier" string="Choose Supplier / Convert to PO"
+                            type="object" class="btn-primary" invisible="state == 'ordered'"/>
+                    <button name="action_convert_best_rfq" string="Use Cheapest Supplier"
+                            type="object" invisible="state == 'ordered'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="product_id"/>
+                            <field name="report_id"/>
+                            <field name="qty_available"/>
+                            <field name="qty_free"/>
+                            <field name="qty_to_order"/>
+                            <field name="uom_id" groups="uom.group_uom"/>
+                        </group>
+                        <group>
+                            <field name="supplier_id"/>
+                            <field name="selected_rfq_id"/>
+                            <field name="purchase_order_id"/>
+                        </group>
+                    </group>
+                    <group string="Supplier Quotes">
+                        <field name="rfq_summary" readonly="1"/>
+                        <field name="rfq_ids" readonly="1"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_vuma_oos_line" model="ir.actions.act_window">
+        <field name="name">Out-of-Stock Items</field>
+        <field name="res_model">vuma.out.of.stock.line</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_vuma_oos_supplier_wizard" model="ir.ui.view">
+        <field name="name">vuma.out.of.stock.supplier.wizard.form</field>
+        <field name="model">vuma.out.of.stock.supplier.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Choose Supplier">
+                <sheet>
+                    <group>
+                        <field name="line_id" readonly="1"/>
+                        <field name="rfq_ids" invisible="1"/>
+                        <field name="summary" readonly="1"/>
+                        <field name="rfq_id" options="{'no_create': True}"/>
+                    </group>
+                </sheet>
+                <footer>
+                    <button name="action_confirm_rfq" string="Convert to Purchase Order"
+                            type="object" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_purchase_order_form_vuma_oos" model="ir.ui.view">
+        <field name="name">purchase.order.form.vuma.oos</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_vuma_convert_to_po"
+                        string="Convert to Purchase Order" type="object"
+                        class="btn-primary"
+                        invisible="not vuma_is_oos_rfq or state not in ('draft', 'sent')"/>
+                <button name="action_vuma_send_rfq" string="Email Supplier"
+                        type="object" invisible="not vuma_is_oos_rfq"/>
+            </xpath>
+            <xpath expr="//field[@name='partner_ref']" position="after">
+                <field name="vuma_is_oos_rfq" invisible="not vuma_is_oos_rfq"/>
+                <field name="vuma_oos_report_id" readonly="1"
+                       invisible="not vuma_is_oos_rfq"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="menu_vuma_out_of_stock_report" model="ir.ui.menu">
+        <field name="name">Out-of-Stock Report</field>
+        <field name="parent_id" ref="vuma_retail_ops.menu_vuma_procurement"/>
+        <field name="action" ref="action_vuma_out_of_stock_report"/>
+        <field name="sequence">15</field>
+    </record>
+    <record id="menu_vuma_oos_run_now" model="ir.ui.menu">
+        <field name="name">Run Out-of-Stock Check</field>
+        <field name="parent_id" ref="vuma_retail_ops.menu_vuma_procurement"/>
+        <field name="action" ref="action_vuma_oos_run_now"/>
+        <field name="sequence">16</field>
+    </record>
+
+</odoo>

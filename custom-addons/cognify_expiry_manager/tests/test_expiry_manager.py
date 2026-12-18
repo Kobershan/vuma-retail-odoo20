@@ -100,6 +100,10 @@ class TestExpiryManager(TransactionCase):
                 'supplier_expiration_date': expiry_date or '',
             })],
         })
+        # vuma_retail_ops holds every new purchase order for approval, so a
+        # plain confirm would stop at "To Approve" and no receipt would exist.
+        # This suite is about expiry, so the order is approved outright.
+        po.vuma_approval_state = 'approved'
         po.button_confirm()
         return po, po.picking_ids
 

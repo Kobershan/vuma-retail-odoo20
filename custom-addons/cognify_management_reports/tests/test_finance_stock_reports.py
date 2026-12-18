@@ -66,6 +66,20 @@ class TestFinanceStockAndPeopleReports(TransactionCase):
         payment.action_post()
         return payment
 
+    def _stock_location(self):
+        """The warehouse stock location to receive the probe stock into.
+
+        ``stock.stock_location_stock`` is missing from this database (the
+        original Odoo warehouse was replaced), so fall back to the live
+        warehouse's own stock location.
+        """
+        location = self.env.ref(
+            'stock.stock_location_stock', raise_if_not_found=False)
+        if location:
+            return location
+        return self.env['stock.warehouse'].search(
+            [('company_id', '=', self.company.id)], limit=1).lot_stock_id
+
     def _storable_product(self, name, cost, retail, qty=0):
         category = self.env['product.category'].create({'name': f'{name} Category'})
         template = self.env['product.template'].create({
@@ -80,7 +94,7 @@ class TestFinanceStockAndPeopleReports(TransactionCase):
         # never stocked simply has no quant at all.
         if qty:
             self.env['stock.quant']._update_available_quantity(
-                product, self.env.ref('stock.stock_location_stock'), qty)
+                product, self._stock_location(), qty)
         self.env.flush_all()
         return product
 

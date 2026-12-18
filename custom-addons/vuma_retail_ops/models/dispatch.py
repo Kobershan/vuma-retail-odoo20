@@ -137,7 +137,8 @@ class StockPickingPOD(models.Model):
 
     def action_vuma_pod_link(self):
         self.ensure_one()
-        base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
+        # Odoo 20 dropped get_param: the typed accessors are get_str, get_int, ...
+        base_url = self.env['ir.config_parameter'].sudo().get_str('web.base.url')
         return {
             'type': 'ir.actions.act_url',
             'target': 'new',
@@ -145,7 +146,7 @@ class StockPickingPOD(models.Model):
         }
 
     def button_validate(self):
-        require_pod = self.env['ir.config_parameter'].sudo().get_param(
+        require_pod = self.env['ir.config_parameter'].sudo().get_str(
             'vuma_retail_ops.require_pod', '1')
         if require_pod == '1' and not self.env.context.get('vuma_skip_pod'):
             for picking in self:
@@ -165,8 +166,8 @@ class StockPickingPOD(models.Model):
         POD signatures and documents stay for seven years; only optional photos
         are cleared after the configured retention period (12 months by default).
         """
-        months = int(self.env['ir.config_parameter'].sudo().get_param(
-            'vuma.retention.photo_months', '12'))
+        months = self.env['ir.config_parameter'].sudo().get_int(
+            'vuma.retention.photo_months', 12)
         cutoff = fields.Datetime.subtract(fields.Datetime.now(), months=months)
         pickings = self.search([
             ('vuma_pod_photo', '!=', False),
@@ -389,6 +390,10 @@ class VumaDeliveryTrip(models.Model):
                 'state': 'dispatched',
                 'departure_datetime': fields.Datetime.now(),
             })
+            started = trip.departure_datetime or fields.Datetime.now()
+            for picking in trip.picking_ids:
+                if not picking.vuma_delivery_started:
+                    picking.vuma_delivery_started = started
             self.env['vuma.audit.log'].log(trip, 'post', note='Trip dispatched')
         return True
 

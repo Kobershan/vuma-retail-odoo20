@@ -245,7 +245,7 @@ class TestCustomerGoodsPickupQuarantine(TransactionCase):
             'product_id': product.id, 'quantity': 5.0, 'price_unit': 10.0})])
         pickup = self._pickup(invoice, 5.0)
         pickup.action_confirm_collection()
-        before = self._quants(product).get('WH/Stock', 0.0)
+        before = self._quants(product).get(self.warehouse.lot_stock_id.complete_name, 0.0)
 
         receipt = self._reject_all(pickup)
 
@@ -272,7 +272,7 @@ class TestCustomerGoodsPickupQuarantine(TransactionCase):
         quants = self._quants(product)
         self.assertEqual(quants.get(self.quarantine.complete_name), 5.0)
         # ... and the shop floor is untouched.
-        self.assertEqual(quants.get('WH/Stock', 0.0), before)
+        self.assertEqual(quants.get(self.warehouse.lot_stock_id.complete_name, 0.0), before)
 
         # Availability ignores it entirely, in both reading modes.
         with_wh = product.with_context(warehouse_id=self.warehouse.id,
@@ -303,7 +303,7 @@ class TestCustomerGoodsPickupQuarantine(TransactionCase):
             'product_id': product.id, 'quantity': 6.0, 'price_unit': 10.0})])
         pickup = self._pickup(invoice, 6.0)
         pickup.action_confirm_collection()
-        before = self._quants(product).get('WH/Stock', 0.0)
+        before = self._quants(product).get(self.warehouse.lot_stock_id.complete_name, 0.0)
 
         wizard = self.env['customer.goods.receipt.receive'].create(
             {'pickup_id': pickup.id})
@@ -320,7 +320,7 @@ class TestCustomerGoodsPickupQuarantine(TransactionCase):
         self.assertTrue(receipt.picking_id)
         self.assertTrue(receipt.quarantine_picking_id)
         quants = self._quants(product)
-        self.assertEqual(quants.get('WH/Stock', 0.0), before + 4.0)
+        self.assertEqual(quants.get(self.warehouse.lot_stock_id.complete_name, 0.0), before + 4.0)
         self.assertEqual(quants.get(self.quarantine.complete_name), 2.0)
         self.assertEqual(receipt.quarantine_ids.qty_pending, 2.0)
         self.assertEqual(receipt.line_ids[0].qty_in_quarantine, 2.0)
@@ -434,7 +434,10 @@ class TestCustomerGoodsPickupQuarantine(TransactionCase):
         self.assertEqual(ordered.price_unit, product.standard_price)
 
         # Confirming it is what turns the order into a receipt, and the receipt
-        # is where the source location is finally decided.
+        # is where the source location is finally decided. vuma_retail_ops
+        # holds every new purchase order for approval, so approve it outright
+        # first: this test is about where replenishment may draw from.
+        orders.write({'vuma_approval_state': 'approved'})
         orders.button_confirm()
         moves = self.env['stock.move'].search([
             ('product_id', '=', product.id),

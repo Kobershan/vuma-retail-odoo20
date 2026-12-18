@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <template id="import_page" name="Vuma Data Import">
+        <t t-set="no_header" t-value="True"/>
+        <t t-set="no_footer" t-value="True"/>
+        <t t-call="web.frontend_layout">
+            <link rel="stylesheet" href="/vuma_import_middleware/static/src/css/import_app.css?v=1"/>
+            <script src="/vuma_import_middleware/static/src/js/tailwind.js"></script>
+            <script>
+                tailwind.config = {
+                    theme: {
+                        extend: {
+                            colors: {
+                                vuma: {
+                                    DEFAULT: '#0b5d3b',
+                                    dark: '#083f29',
+                                    deep: '#062e1f',
+                                    light: '#e8f3ee',
+                                },
+                            },
+                        },
+                    },
+                };
+            </script>
+
+            <div id="vumaImport" class="vi-root min-h-screen bg-gray-100">
+                <div class="vi-topband">
+                    <div class="vi-brand">
+                        <span class="vi-word">VUMA IMPORT</span>
+                        <span class="vi-tag">Excel → Odoo</span>
+                    </div>
+                    <div class="vi-topright">
+                        <span class="vi-user">
+                            <t t-out="user.name"/>
+                            <span class="vi-company" t-out="company.name"/>
+                        </span>
+                        <form method="post" t-att-action="'/web/session/logout'" class="vi-inline">
+                            <input type="hidden" name="csrf_token" t-att-value="request and request.csrf_token()"/>
+                            <button type="submit" class="vi-logout">Log out</button>
+                        </form>
+                    </div>
+                </div>
+
+                <main class="vi-main">
+
+                    <!-- Step 1 — pick a file -->
+                    <section id="viDropSection" class="vi-panel">
+                        <div class="vi-panel-head">
+                            <h2>Upload a spreadsheet</h2>
+                            <p>Drop an export from your ERP/POS — .xls, .xlsx or .csv.
+                               We find the header row, suggest the column mapping from your saved
+                               profiles, and show a live preview before anything is written.</p>
+                        </div>
+                        <div id="viDropzone" class="vi-dropzone" role="button" tabindex="0"
+                             aria-label="Choose a spreadsheet file">
+                            <svg class="vi-drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="1.6" aria-hidden="true">
+                                <path d="M12 16V4m0 0L7 9m5-5 5 5" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke-linecap="round"/>
+                            </svg>
+                            <p class="vi-drop-title">Drop your file here</p>
+                            <p class="vi-drop-hint">or click to browse — .xls · .xlsx · .csv
+                               · max 20&#160;MB</p>
+                        </div>
+                        <input type="file" id="viFileInput" accept=".xls,.xlsx,.csv" class="vi-hidden"/>
+                        <div id="viUploadError" class="vi-error" hidden="hidden"></div>
+                        <div id="viUploading" class="vi-muted" hidden="hidden">Reading file…</div>
+                    </section>
+
+                    <!-- Step 2 — map columns -->
+                    <section id="viMapperSection" class="vi-stack" hidden="hidden">
+                        <div class="vi-panel">
+                            <div id="viFileBar" class="vi-filebar"></div>
+
+                            <div class="vi-toolbar">
+                                <div class="vi-tabs" role="tablist" aria-label="Data set">
+                                    <button type="button" class="vi-tab" data-schema="product"
+                                            role="tab">Products</button>
+                                    <button type="button" class="vi-tab" data-schema="debtor"
+                                            role="tab">Debtors</button>
+                                </div>
+                                <div class="vi-toolbar-right">
+                                    <label class="vi-field">
+                                        <span>Saved mapping</span>
+                                        <select id="viProfileSelect" class="vi-select"></select>
+                                    </label>
+                                    <button type="button" id="viApplyProfile" class="btn btn-quiet">Apply</button>
+                                    <button type="button" id="viDeleteProfile" class="btn btn-quiet"
+                                            title="Delete the selected mapping">Delete</button>
+                                    <span class="vi-sep"></span>
+                                    <button type="button" id="viAutomap" class="btn btn-quiet"
+                                            title="Re-run automatic matching">Auto-Map</button>
+                                    <button type="button" id="viSaveProfile" class="btn btn-quiet">Save as
+                                        mapping</button>
+                                    <button type="button" id="viCommit" class="btn btn-primary">
+                                        Upload to Server</button>
+                                </div>
+                            </div>
+
+                            <div id="viSaveRow" class="vi-saverow" hidden="hidden">
+                                <label class="vi-field">
+                                    <span>Mapping name</span>
+                                    <input type="text" id="viProfileName" class="vi-input"
+                                           placeholder="e.g. Arch Products"/>
+                                </label>
+                                <label class="vi-field">
+                                    <span>Source system</span>
+                                    <input type="text" id="viSourceSystem" class="vi-input"
+                                           placeholder="e.g. Arch"/>
+                                </label>
+                                <button type="button" id="viProfileSaveConfirm" class="btn btn-primary">
+                                    Save mapping</button>
+                                <button type="button" id="viProfileSaveCancel" class="btn btn-quiet">Cancel</button>
+                                <span id="viSaveHint" class="vi-muted"></span>
+                            </div>
+
+                            <div id="viRequired" class="vi-chips" aria-live="polite"></div>
+
+                            <div class="vi-map-wrap">
+                                <table class="vi-map-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="vi-col-src">Column in your file</th>
+                                            <th class="vi-col-map">Maps to</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="viMapBody"></tbody>
+                                </table>
+                            </div>
+                            <div id="viIgnoredNote" class="vi-note"></div>
+                        </div>
+
+                        <div class="vi-panel">
+                            <div class="vi-panel-head vi-panel-head-slim">
+                                <h3>Live preview</h3>
+                                <p>First five rows, transformed exactly as they will be written.</p>
+                            </div>
+                            <div class="vi-preview-wrap">
+                                <table class="vi-preview-table" id="viPreview"></table>
+                            </div>
+                            <div id="viPreviewEmpty" class="vi-muted" hidden="hidden">Map a column to see values here.</div>
+                        </div>
+                    </section>
+
+                    <!-- Step 3 — result -->
+                    <section id="viResultSection" class="vi-panel" hidden="hidden"></section>
+
+                    <div id="viToast" class="vi-toast" role="status" hidden="hidden"></div>
+                </main>
+
+                <div class="vi-foot">Vuma Import Middleware · <t t-out="company.name"/></div>
+            </div>
+
+            <script src="/vuma_import_middleware/static/src/js/import_app.js?v=1"></script>
+        </t>
+    </template>
+</odoo>

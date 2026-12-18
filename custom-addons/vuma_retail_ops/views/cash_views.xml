@@ -50,20 +50,41 @@
                             <field name="payment_method_line_id"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                             <field name="received_by_id"/>
-                            <field name="payment_id" readonly="1"/>
+                            <field name="payer_name"/>
                             <field name="move_id" readonly="1"/>
+                            <field name="payment_ids" readonly="1"/>
                             <field name="remittance_id"/>
                             <field name="float_id"/>
                         </group>
                     </group>
+                    <group>
+                        <field name="payment_photo" widget="image" options="{'size': [180, 180]}"/>
+                    </group>
+                    <group>
+                        <group>
+                            <field name="allocated_amount"/>
+                        </group>
+                        <group>
+                            <field name="unallocated_amount"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        Posting splits the money by the company that owns each
+                        invoice: Trade Rite and Siyaya DC each get a payment in
+                        their own books, from their own journal. Cash the chosen
+                        invoices do not owe stays on the customer's account
+                        rather than disappearing.
+                    </p>
                     <field name="invoice_ids"
                            invisible="receipt_type != 'customer'"
-                           domain="[('partner_id','=',partner_id),('state','=','posted')]">
+                           domain="[('partner_id','=',partner_id),('state','=','posted'),('move_type','=','out_invoice'),('payment_state','in',('not_paid','partial','in_payment'))]">
                         <list>
                             <field name="name"/>
+                            <field name="company_id" readonly="1"/>
                             <field name="invoice_date"/>
                             <field name="amount_total"/>
                             <field name="amount_residual"/>
+                            <field name="payment_state" widget="badge"/>
                         </list>
                     </field>
                     <group>

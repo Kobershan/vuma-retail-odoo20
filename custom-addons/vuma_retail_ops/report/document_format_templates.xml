@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+        Every formatted document prints through this one body: the sections of
+        its document format, in the order they were dragged into, on the paper
+        (portrait or landscape) the format asks for.
+
+        web.external_layout is deliberately NOT called: the company header
+        and footer are ordinary sections here, so the user can place them
+        anywhere, or leave them out entirely.
+    -->
+    <template id="document_format_report" name="Formatted Document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="document" t-value="env['vuma.document.format']"/>
+                <t t-set="fmt" t-value="document.for_record(doc)"/>
+                <t t-set="doc_company" t-value="document._vuma_company(doc)"/>
+                <t t-set="doc_partner" t-value="document._vuma_partner(doc)"/>
+                <t t-set="currency" t-value="document._vuma_currency(doc)"/>
+                <t t-set="doc_title" t-value="document._vuma_title(doc)"/>
+                <div class="page">
+                    <t t-if="fmt">
+                        <t t-foreach="fmt.line_ids" t-as="block">
+                            <t t-if="block.visible">
+                                <t t-call="vuma_retail_ops.document_format_section"/>
+                            </t>
+                        </t>
+                    </t>
+                    <t t-else="">
+                        <t t-foreach="document._vuma_default_blocks()" t-as="block">
+                            <t t-call="vuma_retail_ops.document_format_section"/>
+                        </t>
+                    </t>
+                </div>
+            </t>
+        </t>
+    </template>
+
+    <!--
+        One tiny alias per print button. A report action resolves by its
+        report_name, so five actions cannot share one name: /report/pdf/<name>
+        would always find the first one and browse, say, an invoice id on the
+        credit-application model. Each alias prints the same body.
+    -->
+    <template id="document_format_report_form" name="Formatted Credit Application">
+        <t t-call="vuma_retail_ops.document_format_report"/>
+    </template>
+    <template id="document_format_report_letter" name="Formatted Letter">
+        <t t-call="vuma_retail_ops.document_format_report"/>
+    </template>
+    <template id="document_format_report_statement" name="Formatted Statement">
+        <t t-call="vuma_retail_ops.document_format_report"/>
+    </template>
+    <template id="document_format_report_receipt" name="Formatted Receipt">
+        <t t-call="vuma_retail_ops.document_format_report"/>
+    </template>
+
+    <!-- One section. Dispatched on the section's type. -->
+    <template id="document_format_section">
+        <t t-if="block.block_type == 'header'">
+            <div class="row mb-3" style="border-bottom:2px solid #333; padding-bottom:6px;">
+                <div class="col-7">
+                    <img t-if="doc_company.logo"
+                         t-att-src="image_data_uri(doc_company.logo)"
+                         style="max-height:1.7cm; max-width:5cm;"
+                         t-att-alt="doc_company.name"/>
+                    <div style="font-size:15px; font-weight:bold;"
+                         t-out="doc_company.name"/>
+                    <div class="small" t-out="doc_company.partner_id.contact_address"/>
+                    <div class="small">
+                        <t t-if="doc_company.vat">VAT <t t-out="doc_company.vat"/> &#160;&#160;</t>
+                        <t t-if="doc_company.phone">Tel <t t-out="doc_company.phone"/> &#160;&#160;</t>
+                        <t t-if="doc_company.email" t-out="doc_company.email"/>
+                    </div>
+                </div>
+                <div class="col-5 text-end">
+                    <div style="font-size:20px; font-weight:bold; text-transform:uppercase;"
+                         t-out="doc_title"/>
+                    <div class="fw-bold" t-out="document._vuma_reference(doc)"/>
+                    <div class="small text-muted" t-out="doc_company.website"/>
+                </div>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'logo'">
+            <div class="mb-2">
+                <img t-if="doc_company.logo"
+                     t-att-src="image_data_uri(doc_company.logo)"
+                     style="max-height:2cm; max-width:6cm;"
+                     t-att-alt="doc_company.name"/>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'addresses'">
+            <div class="row mb-3">
+                <t t-foreach="document._vuma_addresses(doc)" t-as="addr">
+                    <div class="col-6 mb-2">
+                        <div class="small fw-bold text-uppercase" t-out="addr[0]"/>
+                        <address class="mb-0 small" style="font-style:normal;">
+                            <t t-foreach="addr[1]" t-as="line">
+                                <div t-out="line"/>
+                            </t>
+                        </address>
+                    </div>
+                </t>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'meta'">
+            <div class="row mb-3">
+                <t t-foreach="document._vuma_meta(doc)" t-as="row">
+                    <div class="col-6 d-flex justify-content-between border-bottom py-1">
+                        <span class="fw-bold small" t-out="row[0]"/>
+                        <span class="small text-end" t-out="row[1]"/>
+                    </div>
+                </t>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'line_table'">
+            <t t-set="rows" t-value="document._vuma_lines(doc)"/>
+            <t t-set="money"
+               t-value="any(r.get('qty') is not None or r.get('price') is not None for r in rows)"/>
+            <div class="mb-3">
+                <div class="fw-bold small text-uppercase mb-1"
+                     t-if="block.show_title and block.title" t-out="block.title"/>
+                <table class="table table-sm table-bordered mb-0 small" t-if="rows">
+                    <thead class="table-light">
+                        <tr t-if="money">
+                            <th>Description</th>
+                            <th class="text-end">Qty</th>
+                            <th>UoM</th>
+                            <th class="text-end">Price</th>
+                            <th class="text-end">Disc %</th>
+                            <th>Tax</th>
+                            <th class="text-end">Subtotal</th>
+                        </tr>
+                        <tr t-else="">
+                            <th width="45%">Item</th>
+                            <th>Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="rows" t-as="row">
+                            <t t-if="money">
+                                <td t-out="row['name']"/>
+                                <td class="text-end" t-out="row['qty']"/>
+                                <td t-out="row['uom']"/>
+                                <td class="text-end"
+                                    t-out="row['price']"
+                                    t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                                <td class="text-end" t-out="row['discount']"/>
+                                <td t-out="row['tax']"/>
+                                <td class="text-end"
+                                    t-out="row['subtotal']"
+                                    t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                            </t>
+                            <t t-else="">
+                                <td class="fw-bold" t-out="row['name']"/>
+                                <td t-out="row['text']"/>
+                            </t>
+                        </tr>
+                    </tbody>
+                </table>
+                <div t-if="not rows" class="text-muted small">No lines to show.</div>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'totals'">
+            <t t-set="totals" t-value="document._vuma_totals(doc)"/>
+            <div class="row mb-3" t-if="totals">
+                <div class="col-5"/>
+                <div class="col-7">
+                    <table class="table table-sm mb-0 small">
+                        <tbody>
+                            <tr t-foreach="totals" t-as="row">
+                                <td class="fw-bold" t-out="row[0]"/>
+                                <td class="text-end"
+                                    t-out="row[1]"
+                                    t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'payment_terms'">
+            <div class="mb-3 small">
+                <div class="fw-bold small text-uppercase mb-1"
+                     t-if="block.show_title or block.title"
+                     t-out="block.title or 'Payment Terms'"/>
+                <div t-out="document._vuma_payment_terms(doc, block)"/>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'notes'">
+            <div class="mb-3 small">
+                <div class="fw-bold small text-uppercase mb-1"
+                     t-if="block.show_title or block.title"
+                     t-out="block.title or 'Notes'"/>
+                <div t-out="document._vuma_notes(doc, block)"/>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'barcode'">
+            <div class="mb-2 text-center">
+                <img t-if="document._vuma_barcode_src(doc, block.payload)"
+                     t-att-src="document._vuma_barcode_src(doc, block.payload)"
+                     style="height:1.3cm; max-width:100%;"/>
+                <div class="small" t-out="document._vuma_reference(doc)"/>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'qr'">
+            <div class="mb-2 text-center">
+                <img t-if="document._vuma_qr_src(doc, block.payload)"
+                     t-att-src="document._vuma_qr_src(doc, block.payload)"
+                     style="width:2.8cm; height:2.8cm;"/>
+                <div class="small text-muted">Scan to open this document</div>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'signature'">
+            <div class="row mt-4 mb-3">
+                <div class="col-5">
+                    <div style="border-top:1px solid #333; padding-top:4px;"
+                         class="small">Authorised Signature</div>
+                </div>
+                <div class="col-2"/>
+                <div class="col-5">
+                    <div style="border-top:1px solid #333; padding-top:4px;"
+                         class="small">Date</div>
+                </div>
+            </div>
+        </t>
+
+        <t t-elif="block.block_type == 'footer'">
+            <div class="border-top pt-2 mt-3 small text-center text-muted">
+                <t t-if="block.text" t-out="block.text"/>
+                <t t-else="">
+                    <t t-out="doc_company.name"/> &#160;&#183;&#160;
+                    <t t-out="doc_company.partner_id.contact_address"/>
+                </t>
+            </div>
+        </t>
+    </template>
+
+    <!--
+        Scan code for the reports that were already in the box. Callers set
+        `scan_record` first, so the code always belongs to the document that
+        is actually on the page.
+    -->
+    <template id="document_scan_code" name="Document Scan Code">
+        <t t-set="scan" t-value="env['vuma.document.format']"/>
+        <div class="mt-3 d-flex align-items-end justify-content-between"
+             style="border-top:1px dashed #999; padding-top:6px;">
+            <div class="text-center">
+                <img t-if="scan._vuma_qr_src(scan_record, 'link')"
+                     t-att-src="scan._vuma_qr_src(scan_record, 'link')"
+                     style="width:2.6cm; height:2.6cm;"/>
+                <div class="small text-muted">Scan to open in Odoo</div>
+            </div>
+            <div class="text-end small">
+                <div class="fw-bold" t-out="scan._vuma_reference(scan_record)"/>
+                <img t-if="scan._vuma_barcode_src(scan_record, 'reference', 280, 44)"
+                     t-att-src="scan._vuma_barcode_src(scan_record, 'reference', 280, 44)"
+                     style="height:1.2cm;"/>
+            </div>
+        </div>
+    </template>
+
+</odoo>

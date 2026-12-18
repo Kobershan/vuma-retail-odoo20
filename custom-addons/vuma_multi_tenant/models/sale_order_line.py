@@ -660,7 +660,16 @@ class SaleOrderLine(models.Model):
             'price_unit': price,
             'discount': self.discount,
             'vuma_source_company_id': company.id,
+            'vuma_price_mode': self.vuma_price_mode or 'account',
         }
+        if self.vuma_price_list_id:
+            vals['vuma_price_list_id'] = self.vuma_price_list_id.id
+            # A line priced from an explicit COD / Account price list keeps
+            # the price the customer was quoted, instead of repricing it from
+            # Odoo's generic company pricelist during the split.
+            vals['price_unit'] = self.price_unit
+        elif self.vuma_price_mode == 'cod':
+            vals['price_unit'] = self.price_unit
         location = self._vuma_stock_location(company)
         if location:
             vals['vuma_source_location_id'] = location.id
@@ -675,4 +684,7 @@ class SaleOrderLine(models.Model):
             res['vuma_source_company_id'] = self.vuma_source_company_id.id
             if self.vuma_source_location_id:
                 res['vuma_source_location_id'] = self.vuma_source_location_id.id
+        res['vuma_price_mode'] = self.vuma_price_mode or 'account'
+        if self.vuma_price_list_id:
+            res['vuma_price_list_id'] = self.vuma_price_list_id.id
         return res

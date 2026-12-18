@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_sars_return_list" model="ir.ui.view">
+        <field name="name">vuma.sars.return.list</field>
+        <field name="model">vuma.sars.return</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="is_overdue" decoration-success="state == 'paid'"
+                  decoration-warning="state in ('prepared','reviewed')">
+                <field name="name"/>
+                <field name="return_type"/>
+                <field name="period_label"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="due_date"/>
+                <field name="amount_due" sum="Amount Due"/>
+                <field name="sars_reference"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'paid'"
+                       decoration-info="state == 'filed'"/>
+                <field name="is_overdue" column_invisible="1"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_sars_return_form" model="ir.ui.view">
+        <field name="name">vuma.sars.return.form</field>
+        <field name="model">vuma.sars.return</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compute_vat" string="Calculate VAT201"
+                            type="object" class="btn-primary"
+                            invisible="return_type != 'vat201' or state not in ('draft','prepared')"/>
+                    <button name="action_prepare" string="Prepare" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_review" string="Review" type="object"
+                            class="btn-primary" invisible="state != 'prepared'"/>
+                    <button name="action_submit_to_sars" string="Submit to SARS"
+                            type="object" class="btn-primary" invisible="state != 'reviewed'"/>
+                    <button name="action_file" string="Mark as Filed Manually" type="object"
+                            class="btn-secondary" invisible="state != 'reviewed'"/>
+                    <button name="action_mark_paid" string="Mark as Paid" type="object"
+                            class="btn-primary" invisible="state != 'filed'"/>
+                    <button name="action_print" string="Print Worksheet" type="object"
+                            class="btn-secondary"/>
+                    <button name="action_export" string="Export CSV" type="object"
+                            class="btn-secondary"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            invisible="state in ('filed','paid','cancelled')"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,prepared,reviewed,filed,paid"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_submissions" type="object"
+                                class="oe_stat_button" icon="fa-cloud-upload"
+                                invisible="not submission_count">
+                            <field name="submission_count" widget="statinfo"
+                                   string="API Attempts"/>
+                        </button>
+                        <button name="action_open_tax_period" type="object"
+                                class="oe_stat_button" icon="fa-file-text-o"
+                                invisible="not tax_period_id">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">VAT Period</span>
+                                <span class="o_stat_value" field="tax_period_state"/>
+                            </div>
+                        </button>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="return_type"/>
+                            <field name="period_label"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="due_date"/>
+                            <field name="days_to_due" readonly="1"/>
+                            <field name="is_overdue" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="amount_due"/>
+                            <field name="penalty_amount"/>
+                            <field name="interest_amount"/>
+                            <field name="amount_paid"/>
+                            <field name="balance_due"/>
+                            <field name="filing_channel"/>
+                            <field name="sars_reference"/>
+                            <field name="payment_reference"/>
+                            <field name="payment_date"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="VAT201 boxes" name="vat201"
+                              invisible="return_type != 'vat201'">
+                            <group>
+                                <group string="Supplies">
+                                    <field name="vat_standard_supplies"/>
+                                    <field name="vat_zero_supplies"/>
+                                    <field name="vat_zero_exports"/>
+                                    <field name="vat_exempt_supplies"/>
+                                    <field name="vat_total_supplies"/>
+                                </group>
+                                <group string="VAT">
+                                    <field name="vat_output_tax"/>
+                                    <field name="vat_input_capital"/>
+                                    <field name="vat_input_other"/>
+                                    <field name="vat_input_services"/>
+                                    <field name="vat_total_input"/>
+                                    <field name="vat_credit_brought_forward"/>
+                                    <field name="vat_net"/>
+                                </group>
+                            </group>
+                            <group>
+                                <field name="tax_period_id"
+                                       domain="[('company_id','=',company_id)]"/>
+                                <field name="tax_period_net"/>
+                                <button name="action_create_tax_period"
+                                        string="Create / Open VAT Period" type="object"
+                                        class="btn-secondary" invisible="tax_period_id"/>
+                            </group>
+                        </page>
+                        <page string="Payroll (EMP201 / EMP501)" name="payroll"
+                              invisible="return_type not in ('emp201','emp501')">
+                            <group>
+                                <group>
+                                    <field name="paye_amount"/>
+                                    <field name="uif_amount"/>
+                                    <field name="sdl_amount"/>
+                                </group>
+                                <group>
+                                    <field name="gross_payroll"/>
+                                    <field name="employee_count"/>
+                                    <field name="amount_due"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Income Tax / CIPC" name="income"
+                              invisible="return_type not in ('irp6','itr14','cipc','other')">
+                            <group>
+                                <group>
+                                    <field name="taxable_income"
+                                           invisible="return_type in ('cipc','other')"/>
+                                    <field name="estimated_tax"
+                                           invisible="return_type in ('cipc','other')"/>
+                                    <field name="tax_credits"
+                                           invisible="return_type in ('cipc','other')"/>
+                                </group>
+                                <group>
+                                    <field name="turnover" invisible="return_type != 'cipc'"/>
+                                    <field name="other_amount"
+                                           invisible="return_type not in ('cipc','other')"/>
+                                    <field name="amount_due"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Filing &amp; Evidence" name="filing">
+                            <group string="Sign-off">
+                                <group>
+                                    <field name="prepared_by_id" readonly="1"/>
+                                    <field name="prepared_date" readonly="1"/>
+                                    <field name="reviewed_by_id" readonly="1"/>
+                                    <field name="reviewed_date" readonly="1"/>
+                                </group>
+                                <group>
+                                    <field name="filed_by_id" readonly="1"/>
+                                    <field name="filed_date" readonly="1"/>
+                                </group>
+                            </group>
+                            <group>
+                                <field name="last_submission_state"/>
+                                <field name="submission_count"/>
+                            </group>
+                            <field name="evidence_ids" widget="many2many_binary"/>
+                        </page>
+                        <page string="Notes" name="notes">
+                            <field name="notes"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_sars_return_search" model="ir.ui.view">
+        <field name="name">vuma.sars.return.search</field>
+        <field name="model">vuma.sars.return</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="period_label"/>
+                <field name="sars_reference"/>
+                <filter name="my_open" string="Open"
+                        domain="[('state','not in',('filed','paid','cancelled'))]"/>
+                <filter name="overdue" string="Overdue"
+                        domain="[('due_date','&lt;',context_today().strftime('%Y-%m-%d')),('state','not in',('filed','paid','cancelled'))]"/>
+                <filter name="vat" string="VAT201"
+                        domain="[('return_type','=','vat201')]"/>
+                <filter name="payroll" string="PAYE / UIF / SDL"
+                        domain="[('return_type','in',('emp201','emp501'))]"/>
+                <filter name="tax" string="Income Tax"
+                        domain="[('return_type','in',('irp6','itr14'))]"/>
+                <filter name="group_type" string="Return Type" context="{'group_by':'return_type'}"/>
+                <filter name="group_state" string="Status" context="{'group_by':'state'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_sars_return" model="ir.actions.act_window">
+        <field name="name">SARS Returns</field>
+        <field name="res_model">vuma.sars.return</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_sars_return_search"/>
+        <field name="context">{'search_default_my_open': 1}</field>
+    </record>
+
+    <record id="view_sars_return_kanban" model="ir.ui.view">
+        <field name="name">vuma.sars.return.kanban</field>
+        <field name="model">vuma.sars.return</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state">
+                <field name="name"/>
+                <field name="return_type"/>
+                <field name="period_label"/>
+                <field name="due_date"/>
+                <field name="amount_due"/>
+                <field name="currency_id"/>
+                <field name="is_overdue"/>
+                <templates>
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <field name="return_type"/>
+                        <div><field name="period_label"/></div>
+                        <div>Due <field name="due_date"/></div>
+                        <div><field name="amount_due" widget="monetary"/></div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="action_sars_return_board" model="ir.actions.act_window">
+        <field name="name">SARS Filing Board</field>
+        <field name="res_model">vuma.sars.return</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="search_view_id" ref="view_sars_return_search"/>
+    </record>
+
+    <menuitem id="menu_sars_root" name="SARS Filing" sequence="18"/>
+    <menuitem id="menu_sars_returns" name="SARS Returns" parent="menu_sars_root"
+              action="action_sars_return" sequence="10"/>
+    <menuitem id="menu_sars_board" name="Filing Board" parent="menu_sars_root"
+              action="action_sars_return_board" sequence="20"/>
+    <menuitem id="menu_sars_vat_periods" name="VAT Periods" parent="menu_sars_root"
+              action="vuma_retail_ops.action_tax_period" sequence="30"/>
+</odoo>

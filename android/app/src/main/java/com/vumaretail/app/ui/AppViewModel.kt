@@ -7,8 +7,11 @@ import com.vumaretail.app.VumaApplication
 import com.vumaretail.app.data.CheckoutResult
 import com.vumaretail.app.data.CustomerDto
 import com.vumaretail.app.data.CustomerFilter
+import com.vumaretail.app.data.CustomerUpdateRequest
+import com.vumaretail.app.data.LocationRequest
 import com.vumaretail.app.data.OrderReplayResult
 import com.vumaretail.app.data.ProductFilter
+import com.vumaretail.app.data.SignatureRequest
 import com.vumaretail.app.data.SyncStatus
 import com.vumaretail.app.data.api.ApiResult
 import com.vumaretail.app.data.api.SessionInfo
@@ -45,6 +48,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val syncRepository = container.syncRepository
     private val sessionStore = container.sessionStore
 
+    /** Shared API client for the warehouse / stock-take screens. */
+    val api: com.vumaretail.app.data.api.VumaApi = container.api
+
     val session: StateFlow<SessionInfo> = repository.session
     val syncStatus: StateFlow<SyncStatus> = syncRepository.status
     val companies: StateFlow<List<CompanyEntity>> = repository.companies
@@ -80,6 +86,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     ) { session, companies ->
         companies.firstOrNull { it.id == session.selectedCompanyId } ?: companies.firstOrNull()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * The companies the tablet is working right now.
+     *
+     * Resolved against the downloaded company list so a stale scope can never
+     * name a company the server no longer has, and never empty once anything
+     * has been synced. More than one entry is the mixed-basket scope.
+     */
+    val companyScopeIds: StateFlow<Set<Long>> = combine(
+        session,
+        companies,
+    ) { session, companies ->
+        val stored = session.selectedCompanyIds.filter { id -> companies.any { it.id == id } }
+        val ids = stored.ifEmpty {
+            listOfNotNull(
+                companies.firstOrNull { it.id == session.selectedCompanyId }?.id
+                    ?: companies.firstOrNull()?.id,
+            )
+        }
+        ids.toSet()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     val selectedPriceList: StateFlow<PriceListEntity?> = combine(
         session,
@@ -231,10 +258,187 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addToCart(templateId: Long, productId: Long?, packLineId: Long?, quantity: Double) {
+    fun addToCart(
+        templateId: Long,
+        productId: Long?,
+        packLineId: Long?,
+        quantity: Double,
+        priceMode: String? = null,
+    ) {
         viewModelScope.launch {
-            repository.addToCart(templateId, productId, packLineId, quantity)
-            _messages.emit("Added to cart.")
+            val refused = repository.addToCart(
+                templateId, productId, packLineId, quantity, priceMode,
+            )
+            _messages.emit(refused ?: "Added to cart.")
+        }
+    }
+
+    fun setCartLinePriceMode(lineId: Long, priceMode: String) {
+        viewModelScope.launch {
+            val error = repository.setCartLinePriceMode(lineId, priceMode)
+            if (error != null) {
+                _messages.emit(error)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- customer lock
+    /** Locks the tablet onto the customer catalogue. */
+    fun lockForCustomer() {
+        sessionStore.setLocked(true)
+    }
+
+    /**
+     * Customer mode can only be left with the lock password. Returns true
+     * when unlocked; a wrong password leaves the tablet locked.
+     */
+    fun unlockWithPassword(password: String): Boolean {
+        val current = sessionStore.current
+        if (!SessionStore.canUnlock(current.lockCode, password)) return false
+        sessionStore.setLocked(false)
+        return true
+    }
+
+    fun setLockCode(code: String) {
+        if (code.trim().length < 4) {
+            _messages.tryEmit("Choose a lock password of at least 4 characters.")
+            return
+        }
+        sessionStore.setLockCode(code)
+        _messages.tryEmit("Customer lock password changed.")
+    }
+
+    // -------------------------------------------------------- customer update
+    fun updateCustomer(customerId: Long, request: CustomerUpdateRequest) {
+        viewModelScope.launch {
+            val session = sessionStore.current
+            if (session.apiBase.isBlank()) {
+                _messages.emit("Connect to the server before updating a customer.")
+                return@launch
+            }
+            when (val result = container.api.updateCustomer(
+                session.apiBase, customerId, request,
+            )) {
+                is ApiResult.Success -> {
+                    val response = result.value
+                    if (response.ok && response.customer != null) {
+                        repository.applyCustomerEdit(customerId, response.customer)
+                        _messages.emit("Customer updated.")
+                    } else {
+                        _messages.emit(response.error ?: "The customer could not be updated.")
+                    }
+                }
+                is ApiResult.Failure -> _messages.emit(result.message)
+            }
+        }
+    }
+
+    // ---------------------------------------------------- signature & tracking
+    fun captureSignature(
+        pickingId: Long?,
+        invoiceId: Long?,
+        name: String,
+        signatureBase64: String,
+        email: String?,
+        notes: String?,
+        result: String = "full",
+        onDone: (Boolean) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val session = sessionStore.current
+            if (session.apiBase.isBlank()) {
+                _messages.emit("Connect to the server before capturing a signature.")
+                onDone(false)
+                return@launch
+            }
+            val request = SignatureRequest(
+                pickingId = pickingId,
+                invoiceId = invoiceId,
+                signature = signatureBase64,
+                name = name,
+                email = email?.takeIf { it.isNotBlank() },
+                notes = notes?.takeIf { it.isNotBlank() },
+                result = result,
+                sendEmail = true,
+            )
+            when (val outcome = container.api.captureSignature(session.apiBase, request)) {
+                is ApiResult.Success -> {
+                    val response = outcome.value
+                    if (response.ok) {
+                        val summary = buildString {
+                            append("Signature saved")
+                            if (response.emailed) {
+                                append(" and emailed to ")
+                                append(response.emailTo.ifBlank { "the customer" })
+                            } else if (response.emailError.isNotBlank()) {
+                                append(". Email: ")
+                                append(response.emailError)
+                            }
+                        }
+                        _messages.emit(summary)
+                        onDone(true)
+                    } else {
+                        _messages.emit(response.error ?: "The signature could not be saved.")
+                        onDone(false)
+                    }
+                }
+                is ApiResult.Failure -> {
+                    _messages.emit(outcome.message)
+                    onDone(false)
+                }
+            }
+        }
+    }
+
+    fun shareLocation(latitude: Double, longitude: Double, accuracy: Double = 0.0) {
+        viewModelScope.launch {
+            val session = sessionStore.current
+            if (session.apiBase.isBlank()) {
+                _messages.emit("Connect to the server before sharing your location.")
+                return@launch
+            }
+            val request = LocationRequest(
+                latitude = latitude,
+                longitude = longitude,
+                accuracy = accuracy,
+                source = "android",
+            )
+            when (val result = container.api.postLocation(session.apiBase, request)) {
+                is ApiResult.Success -> {
+                    if (result.value.ok) {
+                        _messages.emit("Location shared.")
+                    } else {
+                        _messages.emit(result.value.error ?: "Location could not be shared.")
+                    }
+                }
+                is ApiResult.Failure -> _messages.emit(result.message)
+            }
+        }
+    }
+
+    fun startDelivery(pickingId: Long) {
+        viewModelScope.launch {
+            val session = sessionStore.current
+            if (session.apiBase.isBlank()) {
+                _messages.emit("Connect to the server before starting a delivery.")
+                return@launch
+            }
+            when (val result = container.api.startDelivery(session.apiBase, pickingId)) {
+                is ApiResult.Success -> {
+                    if (result.value.ok) {
+                        repository.applyDeliveryStarted(
+                            pickingId = pickingId,
+                            startedAt = result.value.deliveryStarted,
+                            durationMinutes = result.value.durationMinutes,
+                            durationHours = result.value.durationHours,
+                        )
+                        _messages.emit("Delivery started: ${result.value.delivery}.")
+                    } else {
+                        _messages.emit(result.value.error ?: "The delivery could not be started.")
+                    }
+                }
+                is ApiResult.Failure -> _messages.emit(result.message)
+            }
         }
     }
 
@@ -266,6 +470,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectCompany(companyId: Long?) {
         viewModelScope.launch { repository.setSelectedCompany(companyId) }
+    }
+
+    /**
+     * Chooses the whole scope at once -- one company id for a single-company
+     * quote, or every company for a mixed basket. This is the only way the
+     * tablet changes company, so the selector and the data can never disagree.
+     */
+    fun setCompanyScope(companyIds: Collection<Long>) {
+        viewModelScope.launch { repository.setCompanyScope(companyIds) }
     }
 
     fun submitOrder(note: String, onQueued: (QueuedOrderEntity) -> Unit) {
@@ -305,6 +518,52 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 is CheckoutResult.ActionQueued -> {
                     _messages.emit("Payment queued for ${result.action.customerName}.")
                     onQueued(result.action)
+                    syncRepository.replayActions()
+                }
+                is CheckoutResult.Error -> _messages.emit(result.message)
+                is CheckoutResult.Queued -> Unit
+            }
+        }
+    }
+
+    fun queueCashCollection(
+        customer: CustomerDto,
+        invoiceIds: List<Long>,
+        amount: Double,
+        payerName: String,
+        photoBase64: String,
+        reference: String,
+        notes: String,
+    ) {
+        viewModelScope.launch {
+            when (val result = repository.queueCashCollection(
+                customer, invoiceIds, amount, payerName, photoBase64, reference, notes,
+            )) {
+                is CheckoutResult.ActionQueued -> {
+                    _messages.emit("Cash payment queued for ${result.action.customerName}.")
+                    syncRepository.replayActions()
+                }
+                is CheckoutResult.Error -> _messages.emit(result.message)
+                is CheckoutResult.Queued -> Unit
+            }
+        }
+    }
+
+    fun queueExpense(
+        tripId: Long?,
+        tripName: String,
+        category: String,
+        description: String,
+        amount: Double,
+        receiptBase64: String,
+        notes: String,
+    ) {
+        viewModelScope.launch {
+            when (val result = repository.queueExpense(
+                tripId, tripName, category, description, amount, receiptBase64, notes,
+            )) {
+                is CheckoutResult.ActionQueued -> {
+                    _messages.emit("Expense queued.")
                     syncRepository.replayActions()
                 }
                 is CheckoutResult.Error -> _messages.emit(result.message)

@@ -310,3 +310,74 @@ class VumaPackSizeTest(TransactionCase):
         self.assertEqual(len(remaining), 1)
         self.assertEqual(remaining.vuma_pack_size_id.name, 'Single')
         self.assertTrue(single_line.exists())
+
+    def test_pack_price_table_matches_retail_price_calculator(self):
+        company = self.env.company
+        vat = self.env['account.tax'].create({
+            'name': 'Pack Test VAT 15',
+            'amount': 15.0,
+            'amount_type': 'percent',
+            'type_tax_use': 'sale',
+            'company_id': company.id,
+            'price_include_override': 'tax_excluded',
+        })
+        item = self.env['product.template'].create({
+            'name': 'Retail Calculator Kettle',
+            'type': 'consu',
+            'is_storable': True,
+            'uom_id': self.unit.id,
+            'taxes_id': [Command.set(vat.ids)],
+            'supplier_taxes_id': [Command.clear()],
+            'vuma_gross_cost': 82.61,
+            'vuma_markup_percent': 21.05,
+        })
+        item.write({'vuma_pack_line_ids': [
+            self._pack_line('1 each', 1.0),
+            self._pack_line('12 x 1 each', 12.0),
+        ]})
+        single = item.vuma_pack_line_ids.filtered(
+            lambda line: line.name == '1 each')
+        dozen = item.vuma_pack_line_ids.filtered(
+            lambda line: line.name == '12 x 1 each')
+        single.write({'vuma_markup_percent': 21.05})
+        dozen.write({'vuma_markup_percent': 21.05})
+
+        self.assertAlmostEqual(single.landed_cost, 82.61, places=2)
+        self.assertAlmostEqual(single.gross_profit_percent, 17.39, places=2)
+        self.assertAlmostEqual(single.vuma_markup_percent, 21.05, places=2)
+        self.assertAlmostEqual(single.vuma_selling_ex_vat, 100.00, delta=0.02)
+        self.assertAlmostEqual(single.vat_percent, 15.0, places=2)
+        self.assertAlmostEqual(single.vuma_selling_inc_vat, 115.00, delta=0.02)
+        self.assertAlmostEqual(
+            single.current_selling_price, 115.00, places=2)
+
+        self.assertAlmostEqual(dozen.landed_cost, 991.32, places=2)
+        self.assertAlmostEqual(dozen.vuma_selling_ex_vat, 1200.00, delta=0.05)
+        self.assertAlmostEqual(dozen.vuma_selling_inc_vat, 1380.00, delta=0.05)
+        self.assertAlmostEqual(
+            dozen.current_selling_price, 1380.00, delta=0.05)
+        dozen_variant = item.product_variant_ids.filtered(
+            lambda product: product.vuma_pack_size_id.name == '12 x 1 each')
+        self.assertAlmostEqual(dozen_variant.lst_price, 1200.00, delta=0.02)
+
+    def test_activating_later_keeps_current_pack_price_until_applied(self):
+        item = self._create_item('Activation Item', list_price=10.0)
+        item.write({
+            'vuma_gross_cost': 50.0,
+            'vuma_markup_percent': 20.0,
+        })
+        item.write({'vuma_pack_line_ids': [
+            self._pack_line('6 Pack', 6.0, price=360.0),
+        ]})
+        pack = item.vuma_pack_line_ids
+        self.assertAlmostEqual(pack.landed_cost, 300.0)
+        self.assertAlmostEqual(pack.vuma_selling_ex_vat, 360.0)
+        pack.write({'activate': 'later', 'vuma_markup_percent': 50.0})
+        self.assertAlmostEqual(pack.vuma_selling_ex_vat, 450.0)
+        self.assertAlmostEqual(pack.price, 360.0)
+
+        pack.write({'activate': 'now'})
+        self.assertAlmostEqual(pack.price, 450.0)
+        variant = item.product_variant_ids.filtered(
+            lambda product: product.vuma_pack_size_id.name == '6 Pack')
+        self.assertAlmostEqual(variant.lst_price, 450.0)

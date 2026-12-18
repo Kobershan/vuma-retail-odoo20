@@ -10,7 +10,7 @@ import uuid
 from datetime import timedelta
 
 from odoo import Command, fields
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 # A valid one-pixel PNG.  Odoo's Image fields validate and re-encode uploads,
@@ -472,6 +472,207 @@ class VumaOperationsTest(TransactionCase):
             run.action_create_payments()
         run.with_user(self.user_finance).action_approve()
         self.assertEqual(run.state, 'approved')
+
+    def _make_supplier_bill(self, amount=1000.0, days_due=0, payment_term=None):
+        bill = self.env['account.move'].create({
+            'move_type': 'in_invoice',
+            'partner_id': self.vendor.id,
+            'invoice_date': fields.Date.context_today(self),
+            'invoice_date_due': fields.Date.context_today(self) + timedelta(days=days_due),
+            'invoice_payment_term_id': payment_term.id if payment_term else False,
+            'invoice_line_ids': [Command.create({
+                'product_id': self.service.id,
+                'name': self.service.name,
+                'quantity': 1.0,
+                'price_unit': amount,
+                'tax_ids': [Command.clear()],
+            })],
+        })
+        bill.action_post()
+        return bill
+
+    def _make_early_payment_term(self, discount_percentage=2.0, discount_days=10,
+                                 nb_days=30):
+        return self.env['account.payment.term'].create({
+            'name': 'Vuma Early Pay %s%%' % discount_percentage,
+            'company_id': self.company.id,
+            'early_discount': True,
+            'discount_percentage': discount_percentage,
+            'discount_days': discount_days,
+            'line_ids': [Command.create({
+                'value': 'percent',
+                'value_amount': 100.0,
+                'nb_days': nb_days,
+            })],
+        })
+
+    def _payment_of(self, run, bill):
+        run.line_ids.invalidate_recordset(['payment_id'])
+        line = run.line_ids.filtered(lambda l: l.move_id == bill)
+        self.assertEqual(len(line), 1)
+        return line.payment_id
+
+    def _make_payment_run(self, date_to=None, load_mode='due'):
+        journal = self.env['account.journal'].search([
+            ('company_id', '=', self.company.id),
+            ('type', '=', 'bank'),
+        ], limit=1)
+        if not journal:
+            self.skipTest('No bank journal configured')
+        return self.env['vuma.payment.run'].create({
+            'company_id': self.company.id,
+            'journal_id': journal.id,
+            'date': fields.Date.context_today(self),
+            'date_to': date_to or fields.Date.context_today(self) + timedelta(days=30),
+            'load_mode': load_mode,
+        })
+
+    def test_payment_run_pays_part_of_a_bill(self):
+        bill = self._make_supplier_bill(amount=1000.0)
+        journal = self.env['account.journal'].search([
+            ('company_id', '=', self.company.id),
+            ('type', '=', 'bank'),
+        ], limit=1)
+        if not journal:
+            self.skipTest('No bank journal configured')
+        run = self._make_payment_run()
+        run.action_load_bills()
+        line = run.line_ids.filtered(lambda l: l.move_id == bill)
+        line.amount = 400.0
+        run.with_user(self.user_finance).action_approve()
+        run.with_user(self.user_finance).action_create_payments()
+
+        payment = self._payment_of(run, bill)
+        self.assertTrue(payment)
+        self.assertEqual(payment.amount, 400.0)
+        self.assertEqual(bill.amount_residual, 600.0)
+        self.assertEqual(bill.payment_state, 'partial')
+
+    def test_payment_run_settles_early_payment_discount(self):
+        payment_term = self._make_early_payment_term()
+        bill = self._make_supplier_bill(amount=1000.0, days_due=30,
+                                        payment_term=payment_term)
+        journal = self.env['account.journal'].search([
+            ('company_id', '=', self.company.id),
+            ('type', '=', 'bank'),
+        ], limit=1)
+        if not journal:
+            self.skipTest('No bank journal configured')
+        run = self._make_payment_run()
+        run.action_load_bills()
+        line = run.line_ids.filtered(lambda l: l.move_id == bill)
+        self.assertEqual(line.discount_amount, 20.0)
+        self.assertEqual(line.pay_amount, 980.0)
+        self.assertEqual(line.discount_percent, 2.0)
+
+        run.with_user(self.user_finance).action_approve()
+        run.with_user(self.user_finance).action_create_payments()
+
+        self.assertEqual(bill.payment_state, 'paid')
+        self.assertEqual(bill.amount_residual, 0.0)
+        payment = self._payment_of(run, bill)
+        self.assertTrue(payment)
+        self.assertEqual(payment.amount, 980.0)
+
+    def test_payment_run_manual_discount_is_written_off(self):
+        bill = self._make_supplier_bill(amount=1000.0)
+        journal = self.env['account.journal'].search([
+            ('company_id', '=', self.company.id),
+            ('type', '=', 'bank'),
+        ], limit=1)
+        if not journal:
+            self.skipTest('No bank journal configured')
+        run = self._make_payment_run()
+        run.action_load_bills()
+        line = run.line_ids.filtered(lambda l: l.move_id == bill)
+        line.discount_amount = 50.0
+        run.discount_writeoff_account_id = (
+            self.company.account_journal_early_pay_discount_gain_account_id)
+
+        run.with_user(self.user_finance).action_approve()
+        run.with_user(self.user_finance).action_create_payments()
+
+        payment = self._payment_of(run, bill)
+        self.assertTrue(payment)
+        self.assertEqual(payment.amount, 950.0)
+        self.assertEqual(bill.payment_state, 'paid')
+        self.assertEqual(bill.amount_residual, 0.0)
+        write_off_lines = payment.move_id.line_ids.filtered(
+            lambda aml: aml.account_id == run.discount_writeoff_account_id)
+        self.assertTrue(write_off_lines)
+        self.assertEqual(
+            sum(write_off_lines.mapped('balance')), -50.0)
+
+    def test_payment_run_rejects_discount_on_partial_bill(self):
+        bill = self._make_supplier_bill(amount=1000.0)
+        journal = self.env['account.journal'].search([
+            ('company_id', '=', self.company.id),
+            ('type', '=', 'bank'),
+        ], limit=1)
+        if not journal:
+            self.skipTest('No bank journal configured')
+        run = self._make_payment_run()
+        run.action_load_bills()
+        line = run.line_ids.filtered(lambda l: l.move_id == bill)
+        line.amount = 500.0
+        # A settlement discount may only be taken when the bill is settled in
+        # full, otherwise the difference can no longer be written off cleanly.
+        self.assertEqual(line.pay_amount, 500.0)
+        self.assertRaises(ValidationError, line.write, {'discount_amount': 50.0})
+
+    def test_payment_run_without_discount_account_cannot_settle(self):
+        bill = self._make_supplier_bill(amount=1000.0)
+        journal = self.env['account.journal'].search([
+            ('company_id', '=', self.company.id),
+            ('type', '=', 'bank'),
+        ], limit=1)
+        if not journal:
+            self.skipTest('No bank journal configured')
+        run = self._make_payment_run()
+        run.action_load_bills()
+        line = run.line_ids.filtered(lambda l: l.move_id == bill)
+        line.discount_amount = 50.0
+        run.discount_writeoff_account_id = False
+        # The discount is validated when the run is approved and again right
+        # before the payments are created.
+        with self.assertRaises(UserError):
+            run.with_user(self.user_finance).action_approve()
+
+    def test_payment_run_load_modes(self):
+        self._make_supplier_bill(amount=800.0, days_due=-5)
+        self._make_supplier_bill(amount=600.0, days_due=20)
+
+        due_run = self._make_payment_run(date_to=fields.Date.context_today(self))
+        due_run.action_load_bills()
+        self.assertEqual(len(due_run.line_ids), 1)
+
+        overdue_run = self._make_payment_run(load_mode='overdue')
+        overdue_run.action_load_bills()
+        self.assertEqual(len(overdue_run.line_ids), 1)
+        self.assertEqual(overdue_run.line_ids[0].amount_residual, 800.0)
+
+        all_run = self._make_payment_run(load_mode='all')
+        all_run.action_load_bills()
+        self.assertEqual(len(all_run.line_ids), 2)
+
+        discount_run = self._make_payment_run(load_mode='discount')
+        discount_run.action_load_bills()
+        self.assertEqual(len(discount_run.line_ids), 0)
+
+    def test_payment_run_select_all_and_clear(self):
+        bill = self._make_supplier_bill(amount=1000.0)
+        journal = self.env['account.journal'].search([
+            ('company_id', '=', self.company.id),
+            ('type', '=', 'bank'),
+        ], limit=1)
+        if not journal:
+            self.skipTest('No bank journal configured')
+        run = self._make_payment_run()
+        run.action_load_bills()
+        run.action_select_all()
+        self.assertTrue(run.line_ids.filtered('is_selected'))
+        run.action_clear_selection()
+        self.assertFalse(run.line_ids.filtered('is_selected'))
 
     # -------------------------------------------------- standing orders
     def test_standing_order_generates_quotation_and_advances(self):

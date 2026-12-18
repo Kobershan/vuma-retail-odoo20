@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_document_format_list" model="ir.ui.view">
+        <field name="name">vuma.document.format.list</field>
+        <field name="model">vuma.document.format</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="document_type"/>
+                <field name="name"/>
+                <field name="orientation" widget="badge"/>
+                <field name="block_count" string="Sections"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_document_format_form" model="ir.ui.view">
+        <field name="name">vuma.document.format.form</field>
+        <field name="model">vuma.document.format</field>
+        <field name="arch" type="xml">
+            <form string="Document Format">
+                <header>
+                    <button name="action_preview" type="object"
+                            string="Preview Print" class="btn-primary"
+                            icon="fa-eye"/>
+                    <button name="action_view_report" type="object"
+                            string="Print Action" icon="fa-print"/>
+                    <field name="active" widget="boolean_button"
+                           options="{'terminology': 'archive'}"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Format name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="document_type"/>
+                            <field name="report_id" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="orientation" widget="radio"/>
+                            <field name="paperformat_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Sections">
+                            <p class="text-muted">
+                                Drag a row by its handle to move that section
+                                up or down the page. What you see here is the
+                                order the document prints in. The orientation
+                                above sets whether the page comes out portrait
+                                or landscape.
+                            </p>
+                            <field name="line_ids" nolabel="1">
+                                <list editable="bottom" create="true"
+                                      delete="true">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="block_type"/>
+                                    <field name="title"/>
+                                    <field name="show_title"
+                                           invisible="block_type in ('barcode','qr','signature')"/>
+                                    <field name="payload"
+                                           invisible="block_type not in ('barcode','qr')"/>
+                                    <field name="text"
+                                           invisible="block_type not in ('notes','payment_terms','footer')"/>
+                                    <field name="visible" widget="boolean_toggle"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Help" name="help">
+                            <group>
+                                <group string="Sections you can drag">
+                                    <field name="block_count" readonly="1"/>
+                                </group>
+                            </group>
+                            <div class="mt-3">
+                                <p><b>Company header</b> -- logo, name, address, VAT, telephone and
+                                   the document's own title and number.</p>
+                                <p><b>Company logo</b> -- the logo on its own, wherever you want it.</p>
+                                <p><b>Customer addresses</b> -- Bill To and, when it differs, Ship To,
+                                   plus the company's own address.</p>
+                                <p><b>Document details</b> -- reference, customer, dates and status.</p>
+                                <p><b>Line items</b> -- the invoice lines, the overdue items behind a
+                                   demand letter, a statement's entries, or the invoices a receipt
+                                   settled.</p>
+                                <p><b>Totals and tax</b> -- amounts due, amounts paid, what is still
+                                   unallocated.</p>
+                                <p><b>Payment terms and banking</b> -- the payment term, or whatever
+                                   you type into the section's Text.</p>
+                                <p><b>Notes</b> -- whatever you type here, else the document's own
+                                   notes.</p>
+                                <p><b>Barcode</b> and <b>QR code</b> -- by default both carry a link
+                                   that opens this document in Odoo when scanned. Switch Code
+                                   Contains to "Document number" for a shorter code a wand scanner
+                                   reads more easily.</p>
+                                <p><b>Signature</b> -- an authorised signature and date line.</p>
+                                <p><b>Footer</b> -- your own text, else the company's name and
+                                   address.</p>
+                            </div>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_document_format" model="ir.actions.act_window">
+        <field name="name">Document Formats</field>
+        <field name="res_model">vuma.document.format</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Define how a document should print</p>
+            <p>
+                One format per kind of document: invoices, credit notes, credit
+                applications, letters of demand, statements and receipts. Set the
+                orientation, drag the sections into the order you want, then use
+                Preview Print to see the result.
+            </p>
+        </field>
+    </record>
+
+    <record id="menu_vuma_document_formats" model="ir.ui.menu">
+        <field name="name">Document Formats</field>
+        <field name="parent_id" ref="menu_vuma_root"/>
+        <field name="action" ref="action_document_format"/>
+        <field name="sequence">95</field>
+    </record>
+
+</odoo>

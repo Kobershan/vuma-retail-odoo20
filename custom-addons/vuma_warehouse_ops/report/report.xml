@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_receipt_issue" model="ir.actions.report">
+        <field name="name">Supplier Return / Damage Report</field>
+        <field name="model">vuma.receipt.issue</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vuma_warehouse_ops.report_receipt_issue</field>
+        <field name="print_report_name">'Supplier Return - %s' % (object.name)</field>
+    </record>
+
+    <template id="report_receipt_issue">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Supplier Return / Damage Report</h2>
+                        <table class="table table-sm">
+                            <tr><th>Reference</th><td><span t-field="doc.name"/></td></tr>
+                            <tr><th>Supplier</th><td><span t-field="doc.partner_id"/></td></tr>
+                            <tr><th>Purchase Order</th><td><span t-field="doc.purchase_id"/></td></tr>
+                            <tr><th>Goods Receipt</th><td><span t-field="doc.picking_id"/></td></tr>
+                            <tr><th>Product</th><td><span t-field="doc.product_id"/></td></tr>
+                            <tr><th>Damaged Qty</th><td><span t-field="doc.damaged_qty"/> <span t-field="doc.uom_id"/></td></tr>
+                            <tr><th>Reason</th><td><span t-field="doc.reason"/></td></tr>
+                            <tr><th>Resolution</th><td><span t-field="doc.resolution_type"/></td></tr>
+                            <tr><th>Value</th><td><span t-field="doc.amount"/></td></tr>
+                        </table>
+                        <h3>Damage Photos</h3>
+                        <div class="row">
+                            <t t-foreach="doc.photo_ids" t-as="photo">
+                                <div class="col-6 mb-3">
+                                    <img t-att-src="'/web/image/ir.attachment/%s/datas' % photo.id"
+                                         style="max-width: 100%; max-height: 320px;"/>
+                                </div>
+                            </t>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

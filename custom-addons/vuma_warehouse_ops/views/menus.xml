@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="menu_warehouse_office_root" model="ir.ui.menu">
+        <field name="name">Warehouse Office</field>
+        <field name="sequence">15</field>
+        <field name="group_ids" eval="[(4, ref('group_vuma_warehouse_staff'))]"/>
+    </record>
+
+    <record id="menu_warehouse_office_home" model="ir.ui.menu">
+        <field name="name">Receiving Issues</field>
+        <field name="parent_id" ref="menu_warehouse_office_root"/>
+        <field name="action" ref="action_receipt_issue"/>
+        <field name="sequence">10</field>
+    </record>
+    <record id="menu_warehouse_office_refunds" model="ir.ui.menu">
+        <field name="name">Refund Requests</field>
+        <field name="parent_id" ref="menu_warehouse_office_root"/>
+        <field name="action" ref="action_supplier_refund_request"/>
+        <field name="sequence">20</field>
+    </record>
+    <record id="menu_warehouse_office_picking" model="ir.ui.menu">
+        <field name="name">Picking Slips</field>
+        <field name="parent_id" ref="menu_warehouse_office_root"/>
+        <field name="action" ref="vuma_picking_slip.action_picking_slip"/>
+        <field name="sequence">30</field>
+    </record>
+    <record id="menu_warehouse_office_dispatch" model="ir.ui.menu">
+        <field name="name">Dispatch Trips</field>
+        <field name="parent_id" ref="menu_warehouse_office_root"/>
+        <field name="action" ref="vuma_retail_ops.action_delivery_trip"/>
+        <field name="sequence">40</field>
+    </record>
+    <record id="menu_warehouse_office_stocktake" model="ir.ui.menu">
+        <field name="name">Stock Takes</field>
+        <field name="parent_id" ref="menu_warehouse_office_root"/>
+        <field name="action" ref="vuma_retail_ops.action_stock_count"/>
+        <field name="sequence">50</field>
+    </record>
+    <record id="menu_warehouse_office_receipts" model="ir.ui.menu">
+        <field name="name">Goods Receipts</field>
+        <field name="parent_id" ref="menu_warehouse_office_root"/>
+        <field name="action" ref="stock.action_picking_tree_incoming"/>
+        <field name="sequence">60</field>
+    </record>
+    <record id="menu_warehouse_office_pos" model="ir.ui.menu">
+        <field name="name">Purchase Orders</field>
+        <field name="parent_id" ref="menu_warehouse_office_root"/>
+        <field name="action" ref="purchase.purchase_form_action"/>
+        <field name="sequence">70</field>
+    </record>
+    <record id="menu_warehouse_office_bills" model="ir.ui.menu">
+        <field name="name">Supplier Invoices</field>
+        <field name="parent_id" ref="menu_warehouse_office_root"/>
+        <field name="action" ref="account.action_move_in_invoice_type"/>
+        <field name="sequence">80</field>
+    </record>
+</odoo>

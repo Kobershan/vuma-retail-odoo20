@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <data>
+        <record id="pos_config_view_form_mixed_basket" model="ir.ui.view">
+            <field name="name">pos.config.form.mixed.basket</field>
+            <field name="model">pos.config</field>
+            <field name="inherit_id" ref="point_of_sale.pos_config_view_form"/>
+            <field name="arch" type="xml">
+                <xpath expr="//setting[field[@name='default_partner_id']]" position="after">
+                    <setting
+                        string="Mixed Basket Till"
+                        help="Scan Trade Rite and Siyaya DC goods into one basket and take one payment. The basket is split into one sale per company when it is paid, with a till slip for each company.">
+                        <field name="vuma_mixed_basket"/>
+                    </setting>
+                </xpath>
+            </field>
+        </record>
+    </data>
+</odoo>

@@ -1035,13 +1035,40 @@ class VumaPaymentRun(models.Model):
         'vuma.payment.run.line', 'run_id', string='Bills', copy=True)
     total_amount = fields.Monetary(
         string='Total', compute='_compute_total', currency_field='currency_id')
+    total_discount = fields.Monetary(
+        string='Discounts', compute='_compute_total', currency_field='currency_id')
+    total_pay = fields.Monetary(
+        string='Net to Pay', compute='_compute_total', currency_field='currency_id')
     note = fields.Text(string='Notes')
 
-    @api.depends('line_ids.amount', 'line_ids.is_selected')
+    load_mode = fields.Selection(
+        selection=[
+            ('due', 'Due by date'),
+            ('overdue', 'Overdue only'),
+            ('discount', 'Early payment discount'),
+            ('all', 'All outstanding'),
+        ],
+        string='Load', default='due', required=True,
+        help="Which outstanding supplier bills are pulled into this run.")
+    apply_terms_discount = fields.Boolean(
+        string='Terms Discounts', default=True,
+        help="Fill each loaded bill with the early payment discount offered by "
+             "the supplier payment terms while the payment date is still inside "
+             "the discount window.")
+    discount_writeoff_account_id = fields.Many2one(
+        'account.account', string='Discount Account',
+        domain="[('account_type', 'not in', ('asset_receivable', 'asset_cash', "
+               "'liability_payable', 'liability_credit_card', 'off_balance'))]",
+        check_company=True,
+        help="Account that settles a supplier discount taken on this run.")
+
+    @api.depends('line_ids.amount', 'line_ids.discount_amount', 'line_ids.is_selected')
     def _compute_total(self):
         for run in self:
-            run.total_amount = sum(
-                run.line_ids.filtered('is_selected').mapped('amount'))
+            selected = run.line_ids.filtered('is_selected')
+            run.total_amount = sum(selected.mapped('amount'))
+            run.total_discount = sum(selected.mapped('discount_amount'))
+            run.total_pay = sum(selected.mapped('pay_amount'))
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -1049,26 +1076,146 @@ class VumaPaymentRun(models.Model):
             if vals.get('name', _('New')) == _('New'):
                 vals['name'] = self.env['ir.sequence'].next_by_code(
                     'vuma.payment.run') or _('New')
+            if not vals.get('discount_writeoff_account_id'):
+                company = self.env.company
+                if vals.get('company_id'):
+                    company = self.env['res.company'].browse(vals['company_id'])
+                vals['discount_writeoff_account_id'] = (
+                    company.account_journal_early_pay_discount_gain_account_id.id)
         return super().create(vals_list)
 
     def action_load_bills(self):
         for run in self:
+            if run.state != 'draft':
+                raise UserError(_(
+                    'Bills can only be loaded on a draft payment run.'))
             run.line_ids.unlink()
-            bills = self.env['account.move'].search([
+            domain = [
                 ('move_type', '=', 'in_invoice'),
                 ('state', '=', 'posted'),
                 ('payment_state', 'in', ('not_paid', 'partial')),
                 ('company_id', '=', run.company_id.id),
-                ('invoice_date_due', '<=', run.date_to or run.date),
-            ], order='invoice_date_due, id')
+            ]
+            if run.load_mode == 'due':
+                domain.append(('invoice_date_due', '<=', run.date_to or run.date))
+            elif run.load_mode == 'overdue':
+                domain.append(('invoice_date_due', '<', run.date))
+            bills = self.env['account.move'].search(domain, order='invoice_date_due, id')
+            if run.load_mode == 'discount':
+                bills = bills.filtered(
+                    lambda bill: bill._is_eligible_for_early_payment_discount(
+                        bill.currency_id, run.date))
             run.line_ids = [Command.create({
                 'move_id': bill.id,
                 'partner_id': bill.partner_id.id,
                 'amount': bill.amount_residual,
                 'invoice_date_due': bill.invoice_date_due,
                 'is_selected': True,
+                'discount_amount': run._vuma_terms_discount(bill),
             }) for bill in bills]
         return True
+
+    def _vuma_terms_discount(self, bill):
+        """Discount offered by the bill's payment terms at the run's date."""
+        self.ensure_one()
+        if not self.apply_terms_discount:
+            return 0.0
+        if not bill._is_eligible_for_early_payment_discount(
+                bill.currency_id, self.date):
+            return 0.0
+        term_lines = bill.line_ids.filtered(
+            lambda line: line.display_type == 'payment_term')
+        discount = sum(term_lines.mapped('balance')) - sum(
+            term_lines.mapped('discount_balance'))
+        # Payable balances are negative on a vendor bill, the discount is not.
+        return max(0.0, self.currency_id.round(abs(discount)))
+
+    def action_apply_terms_discount(self):
+        """Re-fill the line discounts from the supplier payment terms."""
+        for run in self:
+            for line in run.line_ids.filtered('is_selected'):
+                line.discount_amount = run._vuma_terms_discount(line.move_id)
+        return True
+
+    def action_select_all(self):
+        for run in self:
+            run.line_ids.write({'is_selected': True})
+        return True
+
+    def action_clear_selection(self):
+        for run in self:
+            run.line_ids.write({'is_selected': False})
+        return True
+
+    def _vuma_validate_lines(self, lines):
+        """Keep the settlement amounts consistent before paying."""
+        self.ensure_one()
+        currency = self.currency_id
+        discount_lines = self.env['vuma.payment.run.line']
+        for line in lines:
+            move = line.move_id
+            if move.currency_id != currency:
+                raise UserError(_(
+                    '%s is denominated in %s while this run pays in %s.'
+                    % (move.display_name, move.currency_id.name, currency.name)))
+            if currency.compare_amounts(line.amount, 0.0) <= 0:
+                raise UserError(_(
+                    'Set an amount above zero to pay %s.' % move.display_name))
+            if currency.compare_amounts(line.amount, line.amount_residual) > 0:
+                raise UserError(_(
+                    'The amount for %s is higher than its outstanding balance.'
+                    % move.display_name))
+            if line.discount_amount < 0 or currency.compare_amounts(
+                    line.discount_amount, line.amount) > 0:
+                raise UserError(_(
+                    'The discount for %s must stay between zero and the amount '
+                    'being settled.' % move.display_name))
+            if not currency.is_zero(line.discount_amount) and currency.compare_amounts(
+                    line.amount, line.amount_residual) != 0:
+                raise UserError(_(
+                    'A supplier discount on %s can only be taken when the whole '
+                    'outstanding balance is settled.' % move.display_name))
+            if not currency.is_zero(line.discount_amount):
+                discount_lines |= line
+        if discount_lines and not self.discount_writeoff_account_id:
+            raise UserError(_(
+                'Set a supplier discount account on the payment run before '
+                'applying supplier discounts.'))
+
+    def _vuma_payment_buckets(self, lines):
+        """Split lines into wizards that can hold one payment each.
+
+        ``account.payment.register`` merges lines into batches sharing the
+        partner, payable account, currency and recipient bank.  Only a single
+        batch lets the wizard honour an explicit amount and settle a discount
+        through a write-off.  Lines that are only partially settled are kept
+        apart from the fully settled ones so a discount write-off can never
+        swallow an unpaid balance.
+        """
+        Register = self.env['account.payment.register']
+        groups = {}
+        for line in lines:
+            term_lines = line.move_id.line_ids.filtered(
+                lambda term_line: term_line.display_type == 'payment_term')
+            term_line = term_lines[:1]
+            if term_line:
+                key = tuple(sorted(
+                    Register._get_line_batch_key(term_line).items()))
+            else:
+                key = (('partner_id', line.partner_id.id),)
+            groups.setdefault(key, self.env['vuma.payment.run.line'])
+            groups[key] |= line
+        buckets = []
+        for group in groups.values():
+            settled = group.filtered(
+                lambda line: float_compare(
+                    line.amount, line.amount_residual, 0) == 0)
+            partial = group - settled
+            if settled:
+                buckets.append(settled)
+            if partial:
+                buckets.append(partial)
+        return buckets
 
     def action_approve(self):
         vuma_require(self.env, 'action.approve',
@@ -1082,6 +1229,7 @@ class VumaPaymentRun(models.Model):
                 raise UserError(_('Only a draft payment run can be approved.'))
             if not run.line_ids.filtered('is_selected'):
                 raise UserError(_('Select at least one bill first.'))
+            run._vuma_validate_lines(run.line_ids.filtered('is_selected'))
             run.write({
                 'state': 'approved',
                 'approved_by_id': self.env.user.id,
@@ -1097,33 +1245,69 @@ class VumaPaymentRun(models.Model):
             selected = run.line_ids.filtered('is_selected')
             if not selected:
                 raise UserError(_('Select at least one bill to pay.'))
-            by_partner = {}
-            for line in selected:
-                by_partner.setdefault(line.partner_id.id, self.env[
-                    'vuma.payment.run.line'])
-                by_partner[line.partner_id.id] |= line
-            payments = self.env['account.payment']
-            for partner_id, lines in by_partner.items():
-                bills = lines.move_id
-                wizard = self.env['account.payment.register'].with_context(
+            vuma_require(self.env, 'action.approve',
+                         _('Payment runs are paid by finance.'))
+            if not vuma_has_group(
+                    self.env, 'vuma_retail_ops.group_vuma_finance_manager',
+                    'vuma_retail_ops.group_vuma_owner', 'base.group_system'):
+                raise AccessError(_('Payment runs are paid by finance.'))
+            run._vuma_validate_lines(selected)
+            currency = run.currency_id
+            run_payments = self.env['account.payment']
+            for bucket in run._vuma_payment_buckets(selected):
+                lines = bucket
+                discount = sum(lines.mapped('discount_amount'))
+                pay_amount = sum(lines.mapped('pay_amount'))
+                Register = self.env['account.payment.register'].with_context(
                     active_model='account.move',
-                    active_ids=bills.ids,
-                ).create({
+                    active_ids=lines.move_id.ids,
+                )
+                if not currency.is_zero(discount):
+                    Register = Register.with_context(
+                        vuma_settlement_discount=True)
+                wizard_vals = {
                     'payment_date': run.date,
                     'journal_id': run.journal_id.id,
-                    'payment_method_line_id': run.payment_method_line_id.id or False,
-                    'amount': sum(lines.mapped('amount')),
+                    'amount': pay_amount,
                     'group_payment': True,
-                })
-                result = wizard.action_create_payments()
-                payment = self.env['account.payment']
-                if isinstance(result, dict) and result.get('res_id'):
-                    payment = self.env['account.payment'].browse(result['res_id'])
-                payments |= payment
-                for line in lines:
-                    line.payment_id = payment.id if payment else False
+                    'custom_user_amount': pay_amount,
+                }
+                if run.payment_method_line_id:
+                    # Never pass False: an explicitly empty computed field is
+                    # protected from its own default computation.
+                    wizard_vals['payment_method_line_id'] = (
+                        run.payment_method_line_id.id)
+                wizard = Register.create(wizard_vals)
+                if not wizard.can_edit_wizard:
+                    raise UserError(_(
+                        'The bills of %s cannot share a single payment because '
+                        'they do not share one payment setup (for example mixed '
+                        'currencies). Split them into separate runs.'
+                    ) % lines.partner_id.name)
+                # Re-assert after create: these are stored computed fields and
+                # recomputing `can_edit_wizard` can reset them.  `custom_user_amount`
+                # keeps the wizard from recomputing the amount back onto the
+                # full outstanding balance, and `payment_difference_handling` is
+                # written last so the dependency on the early payment discount
+                # cannot override it.
+                wizard_vals = {
+                    'group_payment': True,
+                    'amount': pay_amount,
+                    'custom_user_amount': pay_amount,
+                }
+                if not currency.is_zero(discount):
+                    wizard_vals.update({
+                        'payment_difference_handling': 'reconcile',
+                        'writeoff_account_id': run.discount_writeoff_account_id.id,
+                        'writeoff_label': _('Supplier Discount'),
+                    })
+                wizard.write(wizard_vals)
+                created_payments = wizard._create_payments()
+                for payment in created_payments:
+                    lines.write({'payment_id': payment.id})
             run.state = 'done'
-            self.env['vuma.audit.log'].log(run, 'post', note='%s payment(s)' % len(payments))
+            self.env['vuma.audit.log'].log(
+                run, 'post', note='%s payment(s)' % len(run_payments))
         return True
 
 
@@ -1140,13 +1324,74 @@ class VumaPaymentRunLine(models.Model):
         'res.partner', string='Supplier', related='move_id.partner_id', store=True)
     amount = fields.Monetary(
         string='Amount', currency_field='currency_id')
+    amount_residual = fields.Monetary(
+        string='Outstanding', related='move_id.amount_residual',
+        currency_field='currency_id', readonly=True)
     currency_id = fields.Many2one(
         related='run_id.currency_id', store=True, readonly=True)
     invoice_date_due = fields.Date(
         string='Due Date', related='move_id.invoice_date_due', store=True)
+    invoice_payment_term_id = fields.Many2one(
+        related='move_id.invoice_payment_term_id', string='Payment Terms')
+    discount_date = fields.Date(
+        compute='_compute_discount_date', string='Discount Deadline')
+    discount_amount = fields.Monetary(
+        string='Supplier Discount', default=0.0, currency_field='currency_id')
+    discount_percent = fields.Float(
+        string='Discount %', compute='_compute_discount_percent', digits=(16, 2))
+    pay_amount = fields.Monetary(
+        string='Net to Pay', compute='_compute_pay_amount', currency_field='currency_id')
     is_selected = fields.Boolean(string='Pay', default=True)
     payment_id = fields.Many2one(
         'account.payment', string='Payment', readonly=True, copy=False)
+
+    @api.depends('move_id')
+    def _compute_discount_date(self):
+        for line in self:
+            term_lines = line.move_id.line_ids.filtered(
+                lambda term_line: term_line.display_type == 'payment_term')
+            dates = [
+                term_line.discount_date
+                for term_line in term_lines
+                if term_line.discount_date
+            ]
+            line.discount_date = min(dates) if dates else False
+
+    @api.depends('amount', 'discount_amount')
+    def _compute_discount_percent(self):
+        for line in self:
+            line.discount_percent = (
+                line.discount_amount / line.amount * 100.0) if line.amount else 0.0
+
+    @api.depends('amount', 'discount_amount')
+    def _compute_pay_amount(self):
+        for line in self:
+            line.pay_amount = line.amount - line.discount_amount
+
+    @api.constrains('amount', 'discount_amount', 'amount_residual')
+    def _check_settlement_amounts(self):
+        for line in self:
+            currency = line.currency_id
+            if currency.is_zero(line.amount) or line.amount < 0:
+                raise ValidationError(_(
+                    'The amount for %s must be greater than zero.'
+                    % line.move_id.display_name))
+            if currency.compare_amounts(line.amount, line.amount_residual) > 0:
+                raise ValidationError(_(
+                    'The amount for %s is higher than its outstanding balance.'
+                    % line.move_id.display_name))
+            if line.discount_amount < 0 or currency.compare_amounts(
+                    line.discount_amount, line.amount) > 0:
+                raise ValidationError(_(
+                    'The discount for %s must stay between zero and the amount '
+                    'being settled.' % line.move_id.display_name))
+            if (not currency.is_zero(line.discount_amount)
+                    and currency.compare_amounts(
+                        line.amount, line.amount_residual) != 0):
+                raise ValidationError(_(
+                    'A supplier discount on %s can only be taken when the whole '
+                    'outstanding balance is settled.'
+                    % line.move_id.display_name))
 
 
 class VumaAgedPayable(models.Model):

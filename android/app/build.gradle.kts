@@ -36,6 +36,41 @@ android {
             .get()
         buildConfigField("String", "DEFAULT_SERVER", "\"$defaultServer\"")
         buildConfigField("String", "DEFAULT_DATABASE", "\"$defaultDatabase\"")
+        manifestPlaceholders["appName"] = "Vuma Retail"
+    }
+
+    flavorDimensions += "role"
+    productFlavors {
+        create("reps") {
+            dimension = "role"
+            applicationId = "com.vumaretail.reps"
+            manifestPlaceholders["appName"] = "Vuma Field"
+            buildConfigField("String", "APP_ROLE", "\"reps\"")
+        }
+        create("dispatch") {
+            dimension = "role"
+            applicationId = "com.vumaretail.dispatch"
+            manifestPlaceholders["appName"] = "Vuma Dispatch"
+            buildConfigField("String", "APP_ROLE", "\"dispatch\"")
+        }
+        create("receiving") {
+            dimension = "role"
+            applicationId = "com.vumaretail.receiving"
+            manifestPlaceholders["appName"] = "Vuma Receiving"
+            buildConfigField("String", "APP_ROLE", "\"receiving\"")
+        }
+        create("picking") {
+            dimension = "role"
+            applicationId = "com.vumaretail.picking"
+            manifestPlaceholders["appName"] = "Vuma Picking"
+            buildConfigField("String", "APP_ROLE", "\"picking\"")
+        }
+        create("office") {
+            dimension = "role"
+            applicationId = "com.vumaretail.office"
+            manifestPlaceholders["appName"] = "Vuma Office"
+            buildConfigField("String", "APP_ROLE", "\"office\"")
+        }
     }
 
     signingConfigs {

@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_picking_form_vuma_delivery_tracking" model="ir.ui.view">
+        <field name="name">stock.picking.form.vuma.delivery.tracking</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_picking_form_vuma_pod"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_vuma_start_delivery" string="Start Delivery"
+                        type="object"
+                        invisible="picking_type_code != 'outgoing' or vuma_delivery_started"/>
+            </xpath>
+            <xpath expr="//field[@name='vuma_pod_state']" position="before">
+                <field name="vuma_delivery_started" readonly="1"/>
+                <field name="vuma_delivery_duration_minutes" readonly="1"/>
+                <field name="vuma_delivery_duration_hours" readonly="1" optional="hide"/>
+            </xpath>
+            <xpath expr="//field[@name='vuma_route_sequence']" position="after">
+                <field name="date_done" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_delivery_trip_form_vuma_tracking" model="ir.ui.view">
+        <field name="name">vuma.delivery.trip.form.vuma.tracking</field>
+        <field name="model">vuma.delivery.trip</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_delivery_trip_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='return_datetime']" position="after">
+                <field name="duration_minutes" readonly="1"/>
+                <field name="duration_hours" readonly="1"/>
+            </xpath>
+            <xpath expr="//field[@name='remittance_id']" position="after">
+                <field name="vuma_last_location_user_id" readonly="1"/>
+                <field name="vuma_last_latitude" readonly="1"/>
+                <field name="vuma_last_longitude" readonly="1"/>
+                <field name="vuma_last_location_at" readonly="1"/>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <div class="mt-2">
+                    <button name="action_view_locations" string="Live Locations"
+                            type="object" class="btn-secondary"/>
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='picking_ids']/list/field[@name='vuma_route_sequence']" position="after">
+                <field name="vuma_delivery_started"/>
+                <field name="vuma_delivery_duration_minutes"/>
+                <field name="date_done"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_vuma_staff_location_list" model="ir.ui.view">
+        <field name="name">vuma.staff.location.list</field>
+        <field name="model">vuma.staff.location</field>
+        <field name="arch" type="xml">
+            <list decoration-success="recorded_at &gt;= today" default_order="recorded_at desc, id desc">
+                <field name="user_id"/>
+                <field name="recorded_at"/>
+                <field name="latitude"/>
+                <field name="longitude"/>
+                <field name="accuracy"/>
+                <field name="speed" optional="hide"/>
+                <field name="trip_id"/>
+                <field name="picking_id" optional="hide"/>
+                <field name="source"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <button name="action_vuma_open_map" string="Map" type="object"
+                        icon="fa-map-marker"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_staff_location_form" model="ir.ui.view">
+        <field name="name">vuma.staff.location.form</field>
+        <field name="model">vuma.staff.location</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_vuma_open_map" string="Open Map"
+                            type="object" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="user_id" readonly="1"/>
+                            <field name="recorded_at" readonly="1"/>
+                            <field name="received_at" readonly="1"/>
+                            <field name="source" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="trip_id" readonly="1"/>
+                            <field name="picking_id" readonly="1"/>
+                            <field name="company_id" readonly="1"
+                                   groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group string="Position">
+                        <group>
+                            <field name="latitude" readonly="1"/>
+                            <field name="longitude" readonly="1"/>
+                            <field name="accuracy" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="altitude" readonly="1"/>
+                            <field name="speed" readonly="1"/>
+                            <field name="heading" readonly="1"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="notes" readonly="1"/>
+                        <field name="client_uuid" readonly="1" invisible="not client_uuid"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vuma_staff_location_search" model="ir.ui.view">
+        <field name="name">vuma.staff.location.search</field>
+        <field name="model">vuma.staff.location</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="user_id"/>
+                <field name="trip_id"/>
+                <field name="picking_id"/>
+                <filter name="today" string="Today"
+                        domain="[('recorded_at', '&gt;=', context_today().strftime('%Y-%m-%d 00:00:00'))]"/>
+                <group>
+                    <filter name="group_user" string="Driver / Rep"
+                            context="{'group_by': 'user_id'}"/>
+                    <filter name="group_trip" string="Trip"
+                            context="{'group_by': 'trip_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_res_users_vuma_location" model="ir.ui.view">
+        <field name="name">res.users.form.vuma.location</field>
+        <field name="model">res.users</field>
+        <field name="inherit_id" ref="base.view_users_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Live Location" name="vuma_location">
+                    <group>
+                        <group>
+                            <field name="vuma_last_latitude" readonly="1"/>
+                            <field name="vuma_last_longitude" readonly="1"/>
+                            <field name="vuma_last_location_accuracy" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="vuma_last_location_at" readonly="1"/>
+                            <field name="vuma_last_location_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <field name="vuma_location_ping_ids" readonly="1">
+                        <list limit="20">
+                            <field name="recorded_at"/>
+                            <field name="latitude"/>
+                            <field name="longitude"/>
+                            <field name="trip_id"/>
+                            <field name="source"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_vuma_staff_location" model="ir.actions.act_window">
+        <field name="name">Live Locations</field>
+        <field name="res_model">vuma.staff.location</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_staff_location_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No location pings yet</p>
+            <p>Latest driver and sales representative positions from the tablet app appear here.</p>
+        </field>
+    </record>
+
+    <record id="menu_vuma_staff_location" model="ir.ui.menu">
+        <field name="name">Live Locations</field>
+        <field name="parent_id" ref="vuma_retail_ops.menu_vuma_dispatch"/>
+        <field name="action" ref="action_vuma_staff_location"/>
+        <field name="sequence">55</field>
+    </record>
+
+</odoo>

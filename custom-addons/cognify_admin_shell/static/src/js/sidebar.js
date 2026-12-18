@@ -1036,151 +1036,41 @@ export class VumaSidebar extends Component {
         });
     }
 
-    companyName() {
-        try {
-            return this.user.activeCompany ? this.user.activeCompany.name : "";
-        } catch (e) {
-            return "";
-        }
-    }
-
     // ---------- Company scope ----------
+    //
+    // The scope is CHOSEN in exactly one place -- the top-bar scope menu
+    // (cognify_admin_shell.CompanyScopeMenu). The sidebar only *names* the
+    // scope that is really active, so the two can never disagree.
 
-    // The same scopes as the navbar company switcher. Living in the sidebar
-    // as well makes the current company impossible to miss: every list, chart
-    // and capture form follows it.
-    get companyScopes() {
+    get companyScopeLabel() {
         try {
+            const active = this.user.activeCompanies || [];
             const allowed = this.user.allowedCompanies || [];
-            const trade = allowed.find((company) => company.name === "Trade Rite");
-            const siyaya = allowed.find((company) => company.name === "Siyaya DC");
-            const scopes = [];
-            if (trade) {
-                scopes.push({
-                    id: "tr",
-                    label: trade.name,
-                    icon: "business",
-                    dotStyle: this.companyDotStyle([trade]),
-                });
+            const trade = allowed.find((c) => c.name === "Trade Rite");
+            const siyaya = allowed.find((c) => c.name === "Siyaya DC");
+            const ids = active.map((c) => c.id);
+            if (
+                trade &&
+                siyaya &&
+                ids.includes(trade.id) &&
+                ids.includes(siyaya.id) &&
+                ids.every((id) => id === trade.id || id === siyaya.id)
+            ) {
+                return "Both Companies";
             }
-            if (siyaya) {
-                scopes.push({
-                    id: "sy",
-                    label: siyaya.name,
-                    icon: "local_shipping",
-                    dotStyle: this.companyDotStyle([siyaya]),
-                });
+            if (allowed.length && allowed.every((c) => ids.includes(c.id))) {
+                return "All Companies";
             }
-            if (trade && siyaya) {
-                scopes.push({
-                    id: "both",
-                    label: "Both Companies",
-                    icon: "apps",
-                    hint: "Trade Rite + Siyaya DC — for cross-company orders and payments",
-                    dotStyle: this.companyDotStyle([trade, siyaya]),
-                });
+            if (active.length === 1 && active[0]) {
+                return active[0].name;
             }
-            if (allowed.length > 1) {
-                scopes.push({
-                    id: "all",
-                    label: "All Companies",
-                    icon: "public",
-                    dotStyle: this.companyDotStyle(allowed),
-                });
-            }
-            return scopes;
-        } catch (e) {
-            return [];
-        }
-    }
-
-    companyDotStyle(companies) {
-        const colours = [];
-        for (const company of companies || []) {
-            const colour = (company && company.vuma_background_color) || "";
-            if (/^#[0-9a-f]{6}$/i.test(colour) && !colours.includes(colour.toLowerCase())) {
-                colours.push(colour.toLowerCase());
-            }
-        }
-        if (!colours.length) {
-            return "";
-        }
-        if (colours.length === 1) {
-            return `background: ${colours[0]}`;
-        }
-        const step = 100 / colours.length;
-        const stops = colours.map((colour, index) => {
-            const start = (step * index).toFixed(4);
-            const end = (step * (index + 1)).toFixed(4);
-            return `${colour} ${start}% ${end}%`;
-        });
-        return `background: linear-gradient(90deg, ${stops.join(", ")})`;
-    }
-
-    get activeCompanyScope() {
-        try {
-            const active = this.user.activeCompanies.map((company) => company.id);
-            const allowed = this.user.allowedCompanies.map((company) => company.id);
-            const trade = this.user.allowedCompanies.find((c) => c.name === "Trade Rite");
-            const siyaya = this.user.allowedCompanies.find((c) => c.name === "Siyaya DC");
-            const bothActive =
-                trade && siyaya && active.includes(trade.id) && active.includes(siyaya.id);
-            const onlyTradingActive =
-                bothActive &&
-                active.every((id) => id === trade.id || id === siyaya.id);
-            if (onlyTradingActive) {
-                return "both";
-            }
-            if (allowed.length && allowed.every((id) => active.includes(id))) {
-                return "all";
-            }
-            if (trade && active.length === 1 && active[0] === trade.id) {
-                return "tr";
-            }
-            if (siyaya && active.length === 1 && active[0] === siyaya.id) {
-                return "sy";
+            if (active.length > 1) {
+                return active.map((c) => c.name).join(" + ");
             }
         } catch (e) {
             /* fall through */
         }
-        return "custom";
-    }
-
-    get companyScopeLabel() {
-        const scope = this.companyScopes.find((s) => s.id === this.activeCompanyScope);
-        if (scope) {
-            return scope.label;
-        }
-        return this.user.activeCompany ? this.user.activeCompany.name : "Select company";
-    }
-
-    get companyScopeIcon() {
-        const scope = this.companyScopes.find((s) => s.id === this.activeCompanyScope);
-        return scope ? scope.icon : "business";
-    }
-
-    selectCompanyScope(scopeId) {
-        const trade = this.user.allowedCompanies.find((c) => c.name === "Trade Rite");
-        const siyaya = this.user.allowedCompanies.find((c) => c.name === "Siyaya DC");
-        const allIds = this.user.allowedCompanies.map((company) => company.id);
-        const targetIds = {
-            all: allIds,
-            both: trade && siyaya ? [trade.id, siyaya.id] : null,
-            tr: trade ? [trade.id] : null,
-            sy: siyaya ? [siyaya.id] : null,
-        }[scopeId];
-        if (!targetIds || !targetIds.length) {
-            return;
-        }
-        this.closeMobile();
-        Promise.resolve(
-            this.user.activateCompanies(targetIds, {
-                includeChildCompanies: false,
-                reload: true,
-            })
-        ).catch(() => {
-            // A failed scope change must never take the sidebar down.
-        });
+        return "Select company";
     }
 
     // ---------- Account menu (footer) ----------

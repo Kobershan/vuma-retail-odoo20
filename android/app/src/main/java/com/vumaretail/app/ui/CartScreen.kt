@@ -21,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vumaretail.app.data.api.SessionInfo
+import com.vumaretail.app.ui.components.CompanyScopeSelector
 import com.vumaretail.app.ui.components.CustomerRow
 import com.vumaretail.app.ui.components.EmptyState
 import com.vumaretail.app.ui.components.KeyValue
@@ -64,6 +66,7 @@ fun CartScreen(
     val companies by vm.companies.collectAsStateWithLifecycle()
     val selectedPriceList by vm.selectedPriceList.collectAsStateWithLifecycle()
     val selectedCompany by vm.selectedCompany.collectAsStateWithLifecycle()
+    val companyScopeIds by vm.companyScopeIds.collectAsStateWithLifecycle()
 
     var note by remember { mutableStateOf("") }
     var pickerOpen by remember { mutableStateOf(false) }
@@ -71,6 +74,10 @@ fun CartScreen(
     val symbol = selectedCompany?.currencySymbol ?: "R"
     val decimals = selectedCompany?.decimalPlaces ?: 2
     val position = selectedCompany?.currencyPosition ?: "before"
+    val codTotal = lines.filter { it.priceMode == "cod" }
+        .sumOf { it.quantity * it.priceIncVat }
+    val accountTotal = lines.filter { it.priceMode != "cod" }
+        .sumOf { it.quantity * it.priceIncVat }
 
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -126,11 +133,11 @@ fun CartScreen(
                     }
                     if (companies.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
-                        LongSelector(
+                        CompanyScopeSelector(
                             label = "Company",
-                            selectedId = selectedCompany?.id,
-                            options = companies.map { it.id to it.name },
-                            onSelect = { vm.selectCompany(it) },
+                            companies = companies,
+                            scopeIds = companyScopeIds,
+                            onSelect = { vm.setCompanyScope(it) },
                         )
                     }
                 }
@@ -190,6 +197,19 @@ fun CartScreen(
                                             tint = MaterialTheme.colorScheme.error,
                                         )
                                     }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = line.priceMode != "cod",
+                                        onClick = { vm.setCartLinePriceMode(line.id, "account") },
+                                        label = { Text("Account") },
+                                    )
+                                    FilterChip(
+                                        selected = line.priceMode == "cod",
+                                        onClick = { vm.setCartLinePriceMode(line.id, "cod") },
+                                        label = { Text("Cash / COD") },
+                                    )
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Row(
@@ -279,6 +299,41 @@ fun CartScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
+                        }
+                        if (lines.any { it.priceMode == "cod" } ||
+                            lines.any { it.priceMode != "cod" }
+                        ) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "On Account",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    formatMoney(accountTotal, symbol, decimals, position),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "Cash / COD due before delivery",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    formatMoney(codTotal, symbol, decimals, position),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(

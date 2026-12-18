@@ -42,7 +42,11 @@ import okhttp3.Cookie
  * native screens and the web view stay signed in together.
  */
 @Composable
-fun WebScreen(vm: AppViewModel, session: SessionInfo) {
+fun WebScreen(
+    vm: AppViewModel,
+    session: SessionInfo,
+    initialUrl: String? = null,
+) {
     val context = LocalContext.current
     val cookieJar = remember {
         (context.applicationContext as VumaApplication).container.cookieJar
@@ -50,7 +54,8 @@ fun WebScreen(vm: AppViewModel, session: SessionInfo) {
 
     var progress by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
-    var currentUrl by remember { mutableStateOf(session.webUrl) }
+    val targetUrl = initialUrl?.takeIf { it.isNotBlank() } ?: session.webUrl
+    var currentUrl by remember(targetUrl) { mutableStateOf(targetUrl) }
 
     val webView = remember {
         WebView(context).apply {
@@ -93,8 +98,8 @@ fun WebScreen(vm: AppViewModel, session: SessionInfo) {
     }
 
     // Push the native session cookies into the web view before loading.
-    DisposableEffect(session.webUrl, cookieJar) {
-        val target = session.webUrl
+    DisposableEffect(targetUrl, cookieJar) {
+        val target = targetUrl
         val url = target.toHttpUrlOrNull()
         if (url != null) {
             val manager = CookieManager.getInstance()
@@ -164,8 +169,8 @@ fun WebScreen(vm: AppViewModel, session: SessionInfo) {
         AndroidView(
             factory = { webView },
             update = { view ->
-                if (view.url.isNullOrBlank() && session.webUrl.isNotBlank()) {
-                    view.loadUrl(session.webUrl)
+                if (view.url.isNullOrBlank() && targetUrl.isNotBlank()) {
+                    view.loadUrl(targetUrl)
                 }
             },
             modifier = Modifier

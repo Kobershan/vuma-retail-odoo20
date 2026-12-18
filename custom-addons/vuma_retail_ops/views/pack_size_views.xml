@@ -111,19 +111,57 @@
                             <field name="pack_uom_id"
                                    options="{'no_create': True}"/>
                             <field name="units_per_pack" readonly="1"/>
-                            <field name="price" widget="monetary"
+                            <field name="landed_cost" readonly="1"
+                                   optional="show" widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="gross_profit_percent" readonly="1"
+                                   optional="show"/>
+                            <field name="vuma_markup_percent"
+                                   optional="show"/>
+                            <field name="vuma_markup_value" optional="hide"
+                                   widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="vuma_selling_ex_vat" optional="show"
+                                   widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="vat_percent" readonly="1"
+                                   optional="show"/>
+                            <field name="vuma_selling_inc_vat" optional="show"
+                                   class="fw-bold" widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="current_selling_price" readonly="1"
+                                   optional="show" widget="monetary"
+                                   options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+                            <field name="activate" optional="show"/>
+                            <field name="price" optional="hide" widget="monetary"
                                    options="{'currency_field': 'currency_id'}"/>
                             <field name="currency_id" column_invisible="1"/>
+                            <field name="vuma_pricing_driver" column_invisible="1"/>
                             <field name="barcode"/>
                             <field name="pack_size_id" optional="hide"
                                    options="{'no_open': True}"/>
                             <field name="product_count" readonly="1"
                                    optional="hide"/>
-                            <field name="qty_available" readonly="1"/>
-                            <field name="single_equivalent_qty" readonly="1"/>
+                            <field name="qty_available" readonly="1"
+                                   optional="show"/>
+                            <field name="single_equivalent_qty" readonly="1"
+                                   optional="show"/>
                         </list>
                     </field>
                     <div class="text-muted mt-2">
+                        Pricing for each pack works the way the retail price
+                        calculator does: <b>Landed Cost (Excl)</b> is the
+                        item's Nett Cost from the <b>Costing</b> tab multiplied
+                        by the pack's base units, then one of <b>Markup %</b>,
+                        <b>Markup Value</b>, <b>New Selling Price (Excl)</b> or
+                        <b>New Selling Price (Incl)</b> is typed and the other
+                        figures fill themselves in, along with <b>Gross
+                        Profit %</b> and <b>VAT %</b>. <b>Current Selling
+                        Price</b> is what the pack sells at now. With
+                        <b>Activate</b> set to <b>Now</b>, a new price is
+                        applied to the pack-size variant straight away; set it
+                        to <b>Later</b> to keep the current price until you
+                        apply it.<br/>
                         Save the pack the way it comes: type the name and its
                         own quantity and unit, for example <b>50ml</b>,
                         <b>500ml</b>, <b>1L</b>, <b>25L</b>, <b>Pallet</b> or
