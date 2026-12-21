@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -138,6 +139,7 @@ fun DashboardScreen(
             Triple("Find customer", PersonIcon, Routes.Customers),
             Triple("Open cart", CartIcon, Routes.Cart),
             Triple("Order queue", PendingIcon, Routes.Orders),
+            Triple("My route", Icons.Default.Map, Routes.Route),
             Triple("Cash & expenses", Icons.Default.Payments, Routes.Cash),
             Triple("Stock take", Icons.Default.Inventory2, Routes.StockTake),
             Triple("Web app", LanguageIcon, Routes.Web),

@@ -1,5 +1,7 @@
 package com.vumaretail.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -42,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.vumaretail.app.data.DispatchPickingDto
 import com.vumaretail.app.data.DispatchResponse
@@ -67,20 +71,21 @@ import com.vumaretail.app.data.PickingResponse
 import com.vumaretail.app.data.PickingSlipDto
 import com.vumaretail.app.data.PickingUpdateRequest
 import com.vumaretail.app.data.PodRequest
-import com.vumaretail.app.data.ReceivingIssueRequest
+import com.vumaretail.app.data.ReceivingLineDto
 import com.vumaretail.app.data.ReceivingPickingDto
 import com.vumaretail.app.data.ReceivingResponse
-import com.vumaretail.app.data.StockCountCreateRequest
-import com.vumaretail.app.data.StockCountDto
-import com.vumaretail.app.data.StockCountLineUpdate
-import com.vumaretail.app.data.StockCountUpdateRequest
+import com.vumaretail.app.data.ReceivingSubmitLine
+import com.vumaretail.app.data.ReceivingSubmitRequest
 import com.vumaretail.app.data.StockCountsResponse
 import com.vumaretail.app.data.WarehouseBootstrapResponse
 import com.vumaretail.app.data.api.ApiResult
 import com.vumaretail.app.data.api.SessionInfo
+import com.vumaretail.app.ui.components.LongSelector
 import com.vumaretail.app.ui.components.formatQuantity
+import com.vumaretail.app.ui.components.rememberBarcodeScanner
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.max
 
 private enum class WarehouseTab(val label: String) {
     Receiving("Receiving"),
@@ -96,10 +101,12 @@ fun WarehouseScreen(
     allowedTabs: Set<String> = setOf("receiving", "picking", "dispatch", "stocktake"),
 ) {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
-    var permissions by remember { mutableStateOf(WarehouseBootstrapResponse().permissions) }
+    var bootstrap by remember { mutableStateOf(WarehouseBootstrapResponse()) }
+    var selectedCompanyId by remember { mutableStateOf<Long?>(null) }
+    val permissions = bootstrap.permissions
+    val companies = bootstrap.companies
     fun tabAllowed(item: WarehouseTab): Boolean {
         val key = when (item) {
             WarehouseTab.Receiving -> "receiving"
@@ -122,21 +129,29 @@ fun WarehouseScreen(
     var dispatch by remember { mutableStateOf(DispatchResponse()) }
     var counts by remember { mutableStateOf(StockCountsResponse()) }
 
-    fun refresh(which: WarehouseTab) {
+    fun refresh(which: WarehouseTab, companyId: Long? = selectedCompanyId) {
         scope.launch {
             loading = true
             error = ""
             val result: ApiResult<*> = when (which) {
-                WarehouseTab.Receiving -> vm.api.warehouseReceiving(session.apiBase).also {
+                WarehouseTab.Receiving -> vm.api.warehouseReceiving(
+                    session.apiBase, companyId,
+                ).also {
                     if (it is ApiResult.Success) receiving = it.value
                 }
-                WarehouseTab.Picking -> vm.api.warehousePicking(session.apiBase).also {
+                WarehouseTab.Picking -> vm.api.warehousePicking(
+                    session.apiBase, companyId,
+                ).also {
                     if (it is ApiResult.Success) picking = it.value
                 }
-                WarehouseTab.Dispatch -> vm.api.warehouseDispatch(session.apiBase).also {
+                WarehouseTab.Dispatch -> vm.api.warehouseDispatch(
+                    session.apiBase, companyId,
+                ).also {
                     if (it is ApiResult.Success) dispatch = it.value
                 }
-                WarehouseTab.StockTake -> vm.api.warehouseStockCounts(session.apiBase).also {
+                WarehouseTab.StockTake -> vm.api.warehouseStockCounts(
+                    session.apiBase, companyId,
+                ).also {
                     if (it is ApiResult.Success) counts = it.value
                 }
             }
@@ -149,11 +164,14 @@ fun WarehouseScreen(
         loading = true
         when (val result = vm.api.warehouseBootstrap(session.apiBase)) {
             is ApiResult.Success -> {
-                permissions = result.value.permissions
+                bootstrap = result.value
+                val companyId = result.value.currentCompanyId.takeIf { it > 0L }
+                    ?: result.value.companies.firstOrNull()?.id
+                selectedCompanyId = companyId
                 val first = WarehouseTab.entries.firstOrNull { tabAllowed(it) }
                 if (first != null) {
                     tab = first
-                    refresh(first)
+                    refresh(first, companyId)
                 } else {
                     loading = false
                     error = "This user has no permission for this app's warehouse role."
@@ -171,6 +189,24 @@ fun WarehouseScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
+        if (companies.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LongSelector(
+                    label = "Company",
+                    selectedId = selectedCompanyId,
+                    options = companies.map { it.id to it.name },
+                    onSelect = { companyId ->
+                        selectedCompanyId = companyId
+                        tab?.let { active -> refresh(active, companyId) }
+                    },
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -202,10 +238,26 @@ fun WarehouseScreen(
         Spacer(Modifier.height(8.dp))
         val activeTab = tab ?: return@Column
         when (activeTab) {
-            WarehouseTab.Receiving -> ReceivingSection(vm, session, receiving, onDone = { refresh(activeTab) })
-            WarehouseTab.Picking -> PickingSection(vm, session, picking, onDone = { refresh(activeTab) })
-            WarehouseTab.Dispatch -> DispatchSection(vm, session, dispatch, onDone = { refresh(activeTab) })
-            WarehouseTab.StockTake -> StockTakeSection(vm, session, counts, onDone = { refresh(activeTab) })
+            WarehouseTab.Receiving -> ReceivingSection(
+                vm, session, selectedCompanyId, receiving,
+                onDone = { refresh(activeTab) },
+            )
+            WarehouseTab.Picking -> PickingSection(
+                vm, session, selectedCompanyId, picking,
+                onDone = { refresh(activeTab) },
+            )
+            WarehouseTab.Dispatch -> DispatchSection(
+                vm, session, selectedCompanyId, dispatch,
+                onDone = { refresh(activeTab) },
+            )
+            WarehouseTab.StockTake -> StockTakeSection(
+                vm = vm,
+                session = session,
+                companyId = selectedCompanyId,
+                canApprove = bootstrap.canApproveStocktake,
+                data = counts,
+                onDone = { refresh(activeTab) },
+            )
         }
     }
 }
@@ -214,6 +266,7 @@ fun WarehouseScreen(
 private fun ReceivingSection(
     vm: AppViewModel,
     session: SessionInfo,
+    companyId: Long?,
     data: ReceivingResponse,
     onDone: () -> Unit,
 ) {
@@ -234,10 +287,14 @@ private fun ReceivingSection(
         }
     }
     selected?.let { picking ->
-        ReceivingDialog(vm, session, picking, onDismiss = { selected = null }, onDone = {
-            selected = null
-            onDone()
-        })
+        ReceivingDialog(
+            vm, session, companyId, picking,
+            onDismiss = { selected = null },
+            onDone = {
+                selected = null
+                onDone()
+            },
+        )
     }
 }
 
@@ -245,6 +302,7 @@ private fun ReceivingSection(
 private fun ReceivingDialog(
     vm: AppViewModel,
     session: SessionInfo,
+    companyId: Long?,
     picking: ReceivingPickingDto,
     onDismiss: () -> Unit,
     onDone: () -> Unit,
@@ -253,81 +311,249 @@ private fun ReceivingDialog(
     val context = LocalContext.current
     val firstLine = picking.lines.firstOrNull()
     var lineId by remember { mutableStateOf(firstLine?.id ?: 0L) }
-    var received by remember { mutableStateOf(firstLine?.demandQty?.toString() ?: "") }
-    var qty by remember { mutableStateOf("") }
-    var reason by remember { mutableStateOf("") }
-    var photos = remember { mutableStateListOf<Pair<String, String>>() }
+    val received = remember {
+        mutableStateMapOf<Long, String>().also { map ->
+            picking.lines.forEach { line ->
+                map[line.id] = formatQuantity(line.demandQty)
+            }
+        }
+    }
+    val damaged = remember { mutableStateMapOf<Long, String>() }
+    val reasons = remember { mutableStateMapOf<Long, String>() }
+    val photos = remember { mutableStateMapOf<Long, List<Pair<String, String>>>() }
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingLineId by remember { mutableStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+    var cameraDenied by remember { mutableStateOf(false) }
+
+    fun parseQty(raw: String?): Double? = raw?.replace(',', '.')?.toDoubleOrNull()
+
+    fun acceptedQty(line: ReceivingLineDto): Double =
+        parseQty(received[line.id]) ?: line.demandQty
+
+    fun damagedQty(line: ReceivingLineDto): Double =
+        parseQty(damaged[line.id]) ?: 0.0
+
+    fun shortQty(line: ReceivingLineDto): Double =
+        max(0.0, line.demandQty - acceptedQty(line) - damagedQty(line))
+
+    val takeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { ok ->
         val uri = pendingUri
         if (ok && uri != null) {
             val encoded = encodePhoto(context, uri)
-            if (encoded == null) error = "Could not read the photo. Try again."
-            else photos.add("damage-${photos.size + 1}.jpg" to encoded)
+            if (encoded == null) {
+                error = "Could not read the photo. Try again."
+            } else {
+                val current = photos[pendingLineId].orEmpty()
+                photos[pendingLineId] = current + ("damage-${current.size + 1}.jpg" to encoded)
+                cameraDenied = false
+            }
         }
     }
 
+    fun launchCamera(targetLineId: Long) {
+        val file = File(context.cacheDir, "damage-${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(
+            context, "${context.packageName}.fileprovider", file)
+        pendingLineId = targetLineId
+        pendingUri = uri
+        takeLauncher.launch(uri)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) launchCamera(pendingLineId) else cameraDenied = true
+    }
+
+    val scan = rememberBarcodeScanner(
+        onScanned = { code ->
+            val match = picking.lines.firstOrNull {
+                it.barcode.isNotBlank() && it.barcode.equals(code, ignoreCase = true)
+            } ?: picking.lines.firstOrNull {
+                it.barcode.isNotBlank() && it.barcode.contains(code, ignoreCase = true)
+            }
+            if (match != null) {
+                lineId = match.id
+                error = ""
+            } else {
+                error = "No receipt line matches barcode $code."
+            }
+        },
+        onError = { error = it },
+    )
+
+    val currentLine = picking.lines.firstOrNull { it.id == lineId } ?: firstLine
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Damage / Return · ${picking.name}") },
+        title = { Text("Receive · ${picking.name}") },
         text = {
             Column(
-                modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .heightIn(max = 580.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Receipt line", fontWeight = FontWeight.SemiBold)
-                picking.lines.forEach { line ->
-                    FilterChip(
-                        selected = lineId == line.id,
-                        onClick = { lineId = line.id; received = line.demandQty.toString() },
-                        label = { Text("${line.product} (${line.demandQty} ${line.uom})") },
-                    )
-                }
-                OutlinedTextField(
-                    value = received,
-                    onValueChange = { received = it },
-                    label = { Text("Accepted qty into stock") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = qty,
-                    onValueChange = { qty = it },
-                    label = { Text("Damaged / rejected qty") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = reason,
-                    onValueChange = { reason = it },
-                    label = { Text("Reason (required)") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 Text(
-                    "Damage photos (at least one is required)",
-                    fontWeight = FontWeight.SemiBold,
+                    "${picking.partner} · ${picking.purchaseName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = {
-                    val file = File(context.cacheDir, "damage-${System.currentTimeMillis()}.jpg")
-                    val uri = FileProvider.getUriForFile(
-                        context, "${context.packageName}.fileprovider", file)
-                    pendingUri = uri
-                    launcher.launch(uri)
-                }) { Text("Take photo") }
-                photos.forEachIndexed { index, photo ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(photo.first, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { photos.removeAt(index) }) { Text("Remove") }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(onClick = scan) { Text("Scan barcode") }
+                    OutlinedButton(onClick = {
+                        picking.lines.forEach { line ->
+                            received[line.id] = formatQuantity(line.demandQty)
+                            damaged.remove(line.id)
+                            reasons.remove(line.id)
+                            photos.remove(line.id)
+                        }
+                        error = ""
+                    }) { Text("Reset all") }
+                }
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    picking.lines.forEach { line ->
+                        val hasVariance = damagedQty(line) > 0.0 || shortQty(line) > 0.0
+                        FilterChip(
+                            selected = lineId == line.id,
+                            onClick = { lineId = line.id; error = "" },
+                            label = {
+                                Text(
+                                    if (hasVariance) "${line.product} *" else line.product,
+                                    maxLines = 1,
+                                )
+                            },
+                        )
+                    }
+                }
+                if (currentLine != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(currentLine.product, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Ordered ${formatQuantity(currentLine.demandQty)} ${currentLine.uom}" +
+                                    if (currentLine.barcode.isNotBlank()) " · barcode ${currentLine.barcode}" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = {
+                            received[currentLine.id] = formatQuantity(currentLine.demandQty)
+                            damaged.remove(currentLine.id)
+                            reasons.remove(currentLine.id)
+                            photos.remove(currentLine.id)
+                            error = ""
+                        }) { Text("Reset line") }
+                    }
+                    if (currentLine.packs.isNotEmpty()) {
+                        val packSummary = currentLine.packs.joinToString(", ") {
+                            "${it.name} (${formatQuantity(it.unitsPerPack)} ${currentLine.uom})"
+                        }
+                        Text(
+                            "Pack sizes: $packSummary",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = received[currentLine.id].orEmpty(),
+                        onValueChange = { raw ->
+                            val normalized = raw.replace(',', '.')
+                            if (normalized.isBlank() || normalized.toDoubleOrNull() != null) {
+                                received[currentLine.id] = normalized
+                                error = ""
+                            }
+                        },
+                        label = { Text("Accepted qty into stock (${currentLine.uom})") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = damaged[currentLine.id].orEmpty(),
+                        onValueChange = { raw ->
+                            val normalized = raw.replace(',', '.')
+                            if (normalized.isBlank() || normalized.toDoubleOrNull() != null) {
+                                damaged[currentLine.id] = normalized
+                                error = ""
+                            }
+                        },
+                        label = { Text("Damaged / rejected qty (${currentLine.uom})") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    val short = shortQty(currentLine)
+                    if (short > 0.0) {
+                        Text(
+                            "Short qty: ${formatQuantity(short)} ${currentLine.uom}",
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    val lineDamaged = damagedQty(currentLine)
+                    if (lineDamaged > 0.0 || short > 0.0) {
+                        OutlinedTextField(
+                            value = reasons[currentLine.id].orEmpty(),
+                            onValueChange = { reasons[currentLine.id] = it; error = "" },
+                            label = { Text("Reason for shortage / damage (required)") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "Damage / shortage photos (at least one required)",
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        OutlinedButton(onClick = {
+                            error = ""
+                            cameraDenied = false
+                            pendingLineId = currentLine.id
+                            if (ContextCompat.checkSelfPermission(
+                                    context, Manifest.permission.CAMERA,
+                                ) == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                launchCamera(currentLine.id)
+                            } else {
+                                permissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        }) { Text("Take photo") }
+                        if (cameraDenied) {
+                            Text(
+                                "Camera permission is needed to take this photo.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        photos[currentLine.id].orEmpty().forEachIndexed { index, photo ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(photo.first, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    val list = photos[currentLine.id].orEmpty().toMutableList()
+                                    if (index in list.indices) {
+                                        list.removeAt(index)
+                                        photos[currentLine.id] = list
+                                    }
+                                }) { Text("Remove") }
+                            }
+                        }
                     }
                 }
                 if (picking.issues.isNotEmpty()) {
                     Text("Recorded issues", fontWeight = FontWeight.SemiBold)
                     picking.issues.forEach {
-                        Text("${it.name} · ${it.damagedQty} × ${it.product} · ${it.state} · photos ${it.photoCount}")
+                        Text("${it.name} · ${formatQuantity(it.damagedQty)} × ${it.product} · ${it.state} · photos ${it.photoCount}")
                     }
                 }
                 if (error.isNotBlank()) {
@@ -337,34 +563,63 @@ private fun ReceivingDialog(
         },
         confirmButton = {
             Button(enabled = !busy, onClick = {
-                val damaged = qty.toDoubleOrNull() ?: 0.0
-                if (lineId == 0L) { error = "Choose a receipt line."; return@Button }
-                if (damaged <= 0.0) { error = "Enter the damaged quantity."; return@Button }
-                if (reason.isBlank()) { error = "Enter a reason."; return@Button }
-                if (photos.isEmpty()) { error = "Take at least one damage photo."; return@Button }
+                val submitLines = mutableListOf<ReceivingSubmitLine>()
+                var validation = ""
+                for (line in picking.lines) {
+                    val accepted = parseQty(received[line.id]) ?: line.demandQty
+                    val damagedValue = parseQty(damaged[line.id]) ?: 0.0
+                    if (accepted < 0.0 || damagedValue < 0.0) {
+                        validation = "Quantities cannot be negative on ${line.product}."
+                        break
+                    }
+                    val short = max(0.0, line.demandQty - accepted - damagedValue)
+                    val reason = reasons[line.id].orEmpty().trim()
+                    val linePhotos = photos[line.id].orEmpty()
+                    if ((short > 0.0 || damagedValue > 0.0) && reason.isBlank()) {
+                        validation = "Enter a reason for the shortage or damage on ${line.product}."
+                        break
+                    }
+                    if ((short > 0.0 || damagedValue > 0.0) && linePhotos.isEmpty()) {
+                        validation = "Take at least one photo for ${line.product}."
+                        break
+                    }
+                    submitLines.add(
+                        ReceivingSubmitLine(
+                            moveId = line.id,
+                            receivedQty = accepted,
+                            damagedQty = damagedValue,
+                            shortQty = short,
+                            reason = reason,
+                            photos = linePhotos.map { PhotoUpload(it.first, it.second) },
+                        ),
+                    )
+                }
+                if (validation.isNotBlank()) {
+                    error = validation
+                    val badLine = picking.lines.firstOrNull {
+                        parseQty(received[it.id])?.let { q -> q < 0 } == true ||
+                            (damagedQty(it) > 0.0 || shortQty(it) > 0.0) &&
+                            (reasons[it.id].isNullOrBlank() || photos[it.id].isNullOrEmpty())
+                    }
+                    if (badLine != null) lineId = badLine.id
+                    return@Button
+                }
                 busy = true
                 error = ""
                 scope.launch {
-                    val result = vm.api.postReceivingIssue(
+                    val result = vm.api.submitReceiving(
                         session.apiBase, picking.id,
-                        ReceivingIssueRequest(
-                            moveId = lineId,
-                            damagedQty = damaged,
-                            reason = reason.trim(),
-                            photos = photos.map { PhotoUpload(it.first, it.second) },
-                            receivedQty = received.toDoubleOrNull(),
-                            submit = true,
-                            createReturn = true,
-                        ),
+                        ReceivingSubmitRequest(lines = submitLines),
+                        companyId,
                     )
                     busy = false
                     when (result) {
                         is ApiResult.Success -> if (result.value.ok) onDone()
-                            else error = result.value.error ?: "Could not save issue."
+                            else error = result.value.error ?: "Could not save receipt."
                         is ApiResult.Failure -> error = result.message
                     }
                 }
-            }) { Text(if (busy) "Saving…" else "Submit issue") }
+            }) { Text(if (busy) "Saving…" else "Submit receipt") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
@@ -374,6 +629,7 @@ private fun ReceivingDialog(
 private fun PickingSection(
     vm: AppViewModel,
     session: SessionInfo,
+    companyId: Long?,
     data: PickingResponse,
     onDone: () -> Unit,
 ) {
@@ -394,10 +650,14 @@ private fun PickingSection(
         }
     }
     selected?.let { slip ->
-        PickingDialog(vm, session, slip, onDismiss = { selected = null }, onDone = {
-            selected = null
-            onDone()
-        })
+        PickingDialog(
+            vm, session, companyId, slip,
+            onDismiss = { selected = null },
+            onDone = {
+                selected = null
+                onDone()
+            },
+        )
     }
 }
 
@@ -405,6 +665,7 @@ private fun PickingSection(
 private fun PickingDialog(
     vm: AppViewModel,
     session: SessionInfo,
+    companyId: Long?,
     slip: PickingSlipDto,
     onDismiss: () -> Unit,
     onDone: () -> Unit,
@@ -425,11 +686,11 @@ private fun PickingDialog(
                 slip.lines.forEachIndexed { index, line ->
                     Column {
                         Text(line.product, fontWeight = FontWeight.SemiBold)
-                        Text("Ordered ${line.demandQty} ${line.uom} · ${line.source}")
+                        Text("Ordered ${formatQuantity(line.demandQty)} ${line.uom} · ${line.source}")
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
-                                value = qtys[index].toString(),
-                                onValueChange = { qtys[index] = it.toDoubleOrNull() ?: 0.0 },
+                                value = formatQuantity(qtys[index]),
+                                onValueChange = { qtys[index] = it.replace(',', '.').toDoubleOrNull() ?: 0.0 },
                                 label = { Text("Picked qty") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -455,6 +716,7 @@ private fun PickingDialog(
                                     PickingLineUpdate(line.id, qtys[index], picked[index])
                                 },
                             ),
+                            companyId,
                         )
                         busy = false
                         when (result) {
@@ -475,6 +737,7 @@ private fun PickingDialog(
                                 },
                                 finish = true,
                             ),
+                            companyId,
                         )
                         busy = false
                         when (result) {
@@ -494,6 +757,7 @@ private fun PickingDialog(
 private fun DispatchSection(
     vm: AppViewModel,
     session: SessionInfo,
+    companyId: Long?,
     data: DispatchResponse,
     onDone: () -> Unit,
 ) {
@@ -522,10 +786,14 @@ private fun DispatchSection(
         }
     }
     selected?.let { picking ->
-        PodDialog(vm, session, picking, onDismiss = { selected = null }, onDone = {
-            selected = null
-            onDone()
-        })
+        PodDialog(
+            vm, session, companyId, picking,
+            onDismiss = { selected = null },
+            onDone = {
+                selected = null
+                onDone()
+            },
+        )
     }
 }
 
@@ -533,6 +801,7 @@ private fun DispatchSection(
 private fun PodDialog(
     vm: AppViewModel,
     session: SessionInfo,
+    companyId: Long?,
     picking: DispatchPickingDto,
     onDismiss: () -> Unit,
     onDone: () -> Unit,
@@ -544,15 +813,34 @@ private fun PodDialog(
     var result by remember { mutableStateOf("full") }
     var photo by remember { mutableStateOf<String?>(null) }
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraDenied by remember { mutableStateOf(false) }
     var strokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
     var current by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var padSize by remember { mutableStateOf(IntSize.Zero) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { ok ->
         val uri = pendingUri
-        if (ok && uri != null) photo = encodePhoto(context, uri)
+        if (ok && uri != null) {
+            photo = encodePhoto(context, uri)
+            cameraDenied = false
+        }
     }
+    fun launchCamera() {
+        val file = File(context.cacheDir, "pod-${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(
+            context, "${context.packageName}.fileprovider", file)
+        pendingUri = uri
+        launcher.launch(uri)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) launchCamera() else cameraDenied = true
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("POD · ${picking.name}") },
@@ -595,11 +883,24 @@ private fun PodDialog(
                 OutlinedTextField(value = notes, onValueChange = { notes = it },
                     label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(onClick = {
-                    val file = File(context.cacheDir, "pod-${System.currentTimeMillis()}.jpg")
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    pendingUri = uri
-                    launcher.launch(uri)
+                    error = ""
+                    cameraDenied = false
+                    if (ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.CAMERA,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        launchCamera()
+                    } else {
+                        permissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
                 }) { Text(if (photo == null) "Take delivery photo" else "Retake delivery photo") }
+                if (cameraDenied) {
+                    Text(
+                        "Camera permission is needed to take this photo.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             }
         },
@@ -621,6 +922,7 @@ private fun PodDialog(
                             notes = notes.trim(), result = result,
                             damage = result in listOf("refused", "failed"),
                         ),
+                        companyId,
                     )
                     busy = false
                     when (outcome) {
@@ -630,238 +932,6 @@ private fun PodDialog(
                     }
                 }
             }) { Text(if (busy) "Saving…" else "Save POD") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-    )
-}
-
-@Composable
-private fun StockTakeSection(
-    vm: AppViewModel,
-    session: SessionInfo,
-    data: StockCountsResponse,
-    onDone: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf<StockCountDto?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(enabled = !busy, onClick = {
-                busy = true
-                scope.launch {
-                    val outcome = vm.api.createStockCount(session.apiBase, StockCountCreateRequest())
-                    busy = false
-                    when (outcome) {
-                        is ApiResult.Success -> if (outcome.value.ok) {
-                            selected = outcome.value.count
-                            onDone()
-                        } else error = outcome.value.error ?: "Could not start stock take."
-                        is ApiResult.Failure -> error = outcome.message
-                    }
-                }
-            }) { Text("New full stock take") }
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(data.counts, key = { it.id }) { count ->
-                Card(onClick = { selected = count }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("${count.name} · ${count.state}", fontWeight = FontWeight.SemiBold)
-                        Text("${count.date} · ${count.warehouse} ${count.location}")
-                        Text("${count.countedCount}/${count.lineCount} counted, ${count.differenceCount} differences")
-                    }
-                }
-            }
-        }
-    }
-    selected?.let { count ->
-        StockTakeDialog(vm, session, count, onDismiss = { selected = null }, onDone = {
-            selected = null
-            onDone()
-        })
-    }
-}
-
-@Composable
-private fun StockTakeDialog(
-    vm: AppViewModel,
-    session: SessionInfo,
-    count: StockCountDto,
-    onDismiss: () -> Unit,
-    onDone: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val qtys = remember {
-        mutableStateListOf<String>().also { list ->
-            count.lines.forEach { list.add(formatQuantity(it.countedQty)) }
-        }
-    }
-    val counted = remember {
-        mutableStateListOf<Boolean>().also { list ->
-            count.lines.forEach { list.add(it.isCounted) }
-        }
-    }
-    val reasons = remember {
-        mutableStateListOf<String>().also { list ->
-            count.lines.forEach { list.add(it.reason) }
-        }
-    }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    val editable = count.state in listOf("draft", "counting")
-    val reasonOptions = listOf(
-        "shrinkage" to "Shrinkage",
-        "damage" to "Damage",
-        "expiry" to "Expiry",
-        "sample" to "Sample",
-        "error" to "Count error",
-        "other" to "Other",
-    )
-    fun qtyAt(index: Int): Double =
-        qtys[index].replace(',', '.').toDoubleOrNull() ?: 0.0
-
-    fun updateLines(submit: Boolean) {
-        busy = true
-        error = ""
-        scope.launch {
-            val outcome = vm.api.updateStockCount(
-                session.apiBase, count.id,
-                StockCountUpdateRequest(
-                    lines = count.lines.mapIndexed { index, line ->
-                        val differs = kotlin.math.abs(
-                            qtyAt(index) - line.systemQty,
-                        ) > 0.0001
-                        StockCountLineUpdate(
-                            lineId = line.id,
-                            countedQty = qtyAt(index),
-                            isCounted = counted[index],
-                            reason = reasons[index].takeIf {
-                                it.isNotBlank() && counted[index] && differs
-                            },
-                        )
-                    },
-                    submit = submit,
-                ),
-            )
-            busy = false
-            when (outcome) {
-                is ApiResult.Success -> if (outcome.value.ok) onDone()
-                    else error = outcome.value.error
-                        ?: "Could not save count."
-                is ApiResult.Failure -> error = outcome.message
-            }
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Stock Take · ${count.name}") },
-        text = {
-            Column(
-                modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "${count.state.replaceFirstChar { it.uppercase() }} · ${count.warehouse} ${count.location}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                count.lines.forEachIndexed { index, line ->
-                    val countedQty = qtyAt(index)
-                    val differs = kotlin.math.abs(countedQty - line.systemQty) > 0.0001
-                    Column {
-                        Text(line.product, fontWeight = FontWeight.SemiBold)
-                        Text("System ${formatQuantity(line.systemQty)} ${line.uom} · ${line.location}")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = qtys[index],
-                                onValueChange = { raw ->
-                                    val normalized = raw.replace(',', '.')
-                                    if (normalized.isBlank() || normalized.toDoubleOrNull() != null) {
-                                        qtys[index] = normalized
-                                        if (normalized.toDoubleOrNull() != null) {
-                                            counted[index] = true
-                                        }
-                                    }
-                                },
-                                label = { Text("Counted qty") },
-                                singleLine = true,
-                                enabled = editable,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.width(160.dp),
-                            )
-                            Checkbox(
-                                checked = counted[index],
-                                onCheckedChange = { counted[index] = it },
-                                enabled = editable,
-                            )
-                            Text("Counted")
-                        }
-                        if (editable && counted[index] && differs) {
-                            Text(
-                                text = "Variance ${formatQuantity(countedQty - line.systemQty)} ${line.uom} · choose a reason",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                reasonOptions.forEach { (key, label) ->
-                                    FilterChip(
-                                        selected = reasons[index] == key,
-                                        onClick = { reasons[index] = key },
-                                        label = { Text(label) },
-                                    )
-                                }
-                            }
-                        } else if (counted[index] && line.difference != 0.0) {
-                            Text(
-                                text = "Counted ${formatQuantity(line.countedQty)} · variance ${formatQuantity(line.difference)} ${line.uom}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = {
-            Row {
-                if (editable) {
-                    TextButton(
-                        enabled = !busy,
-                        onClick = { updateLines(submit = false) },
-                    ) { Text("Save") }
-                    Button(
-                        enabled = !busy,
-                        onClick = { updateLines(submit = true) },
-                    ) { Text("Submit") }
-                }
-                if (count.state == "pending") {
-                    Button(
-                        enabled = !busy,
-                        onClick = {
-                            busy = true
-                            error = ""
-                            scope.launch {
-                                when (val outcome = vm.api.approveStockCount(
-                                    session.apiBase, count.id,
-                                )) {
-                                    is ApiResult.Success -> if (outcome.value.ok) onDone()
-                                        else error = outcome.value.error
-                                            ?: "Could not approve stock take."
-                                    is ApiResult.Failure -> error = outcome.message
-                                }
-                                busy = false
-                            }
-                        },
-                    ) { Text("Approve & adjust") }
-                }
-            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )

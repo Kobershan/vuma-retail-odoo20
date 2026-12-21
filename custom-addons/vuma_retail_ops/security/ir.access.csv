@@ -119,6 +119,16 @@ access_cash_receipt_owner,Cash receipt owner,model_vuma_cash_receipt,vuma_retail
 access_cash_exception_finance,Cash exception finance,model_vuma_cash_exception,vuma_retail_ops.group_vuma_finance_manager,crud,
 access_cash_exception_owner,Cash exception owner,model_vuma_cash_exception,vuma_retail_ops.group_vuma_owner,crud,
 access_rebate_accrual_finance,Rebate accrual finance,model_vuma_rebate_accrual,vuma_retail_ops.group_vuma_finance_manager,crud,
+access_supplier_discount_option_user,Supplier discount option read,model_vuma_supplier_discount_option,base.group_user,r,
+access_supplier_discount_option_creditors,Supplier discount options,model_vuma_supplier_discount_option,vuma_retail_ops.group_vuma_creditors,crud,
+access_supplier_discount_option_finance,Supplier discount options finance,model_vuma_supplier_discount_option,vuma_retail_ops.group_vuma_finance_manager,crud,
+access_supplier_discount_option_owner,Supplier discount options owner,model_vuma_supplier_discount_option,vuma_retail_ops.group_vuma_owner,crud,
+access_creditor_reconciliation_creditors,Creditor reconciliation wizard,model_vuma_creditor_reconciliation_wizard,vuma_retail_ops.group_vuma_creditors,crud,
+access_creditor_reconciliation_finance,Creditor reconciliation wizard finance,model_vuma_creditor_reconciliation_wizard,vuma_retail_ops.group_vuma_finance_manager,crud,
+access_creditor_reconciliation_owner,Creditor reconciliation wizard owner,model_vuma_creditor_reconciliation_wizard,vuma_retail_ops.group_vuma_owner,crud,
+access_supplier_purchase_wizard_creditors,Supplier purchase wizard,model_vuma_supplier_purchase_wizard,vuma_retail_ops.group_vuma_creditors,crud,
+access_supplier_purchase_wizard_finance,Supplier purchase wizard finance,model_vuma_supplier_purchase_wizard,vuma_retail_ops.group_vuma_finance_manager,crud,
+access_supplier_purchase_wizard_owner,Supplier purchase wizard owner,model_vuma_supplier_purchase_wizard,vuma_retail_ops.group_vuma_owner,crud,
 access_rebate_accrual_owner,Rebate accrual owner,model_vuma_rebate_accrual,vuma_retail_ops.group_vuma_owner,crud,
 access_tax_period_owner,VAT period owner,model_vuma_tax_period,vuma_retail_ops.group_vuma_owner,crud,
 access_dunning_letter_finance,Dunning letter finance,model_vuma_dunning_letter,vuma_retail_ops.group_vuma_finance_manager,crud,
@@ -179,6 +189,16 @@ access_staff_location_driver,Staff location driver,model_vuma_staff_location,vum
 access_staff_location_rep,Staff location rep,model_vuma_staff_location,vuma_retail_ops.group_vuma_sales_rep,crud,"[('user_id', '=', user.id)]"
 access_staff_location_ops,Staff location operations,model_vuma_staff_location,vuma_retail_ops.group_vuma_ops_manager,crud,
 access_staff_location_owner,Staff location owner,model_vuma_staff_location,vuma_retail_ops.group_vuma_owner,crud,
+access_route_plan_user,Route plan read,model_vuma_route_plan,base.group_user,r,
+access_route_plan_rep,Route plans rep,model_vuma_route_plan,vuma_retail_ops.group_vuma_sales_rep,crud,"[('user_id', '=', user.id)]"
+access_route_plan_driver,Route plans driver,model_vuma_route_plan,vuma_retail_ops.group_vuma_driver,crud,"[('user_id', '=', user.id)]"
+access_route_plan_ops,Route plans operations,model_vuma_route_plan,vuma_retail_ops.group_vuma_ops_manager,crud,
+access_route_plan_owner,Route plans owner,model_vuma_route_plan,vuma_retail_ops.group_vuma_owner,crud,
+access_route_stop_user,Route stop read,model_vuma_route_stop,base.group_user,r,
+access_route_stop_rep,Route stops rep,model_vuma_route_stop,vuma_retail_ops.group_vuma_sales_rep,crud,"[('plan_id.user_id', '=', user.id)]"
+access_route_stop_driver,Route stops driver,model_vuma_route_stop,vuma_retail_ops.group_vuma_driver,crud,"[('plan_id.user_id', '=', user.id)]"
+access_route_stop_ops,Route stops operations,model_vuma_route_stop,vuma_retail_ops.group_vuma_ops_manager,crud,
+access_route_stop_owner,Route stops owner,model_vuma_route_stop,vuma_retail_ops.group_vuma_owner,crud,
 access_oos_report_user,Out-of-stock report read,model_vuma_out_of_stock_report,base.group_user,r,
 access_oos_report_ops,Out-of-stock reports operations,model_vuma_out_of_stock_report,vuma_retail_ops.group_vuma_ops_manager,crud,
 access_oos_report_purchase,Out-of-stock reports purchases,model_vuma_out_of_stock_report,purchase.group_purchase_manager,crud,

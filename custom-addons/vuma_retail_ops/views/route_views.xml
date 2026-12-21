@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Route coordinates on the customer -->
+    <record id="view_partner_form_vuma_route_location" model="ir.ui.view">
+        <field name="name">res.partner.form.vuma.route.location</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='vat']" position="after">
+                <field name="vuma_route_latitude"/>
+                <field name="vuma_route_longitude"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Route plans (drivers and sales representatives) -->
+    <record id="view_vuma_route_plan_list" model="ir.ui.view">
+        <field name="name">vuma.route.plan.list</field>
+        <field name="model">vuma.route.plan</field>
+        <field name="arch" type="xml">
+            <list decoration-warning="state == 'in_progress'"
+                  decoration-success="state == 'completed'">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="user_id"/>
+                <field name="role"/>
+                <field name="vehicle"/>
+                <field name="town"/>
+                <field name="stop_count"/>
+                <field name="completed_count"/>
+                <field name="progress" widget="progressbar"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'completed'"
+                       decoration-warning="state == 'in_progress'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_route_plan_form" model="ir.ui.view">
+        <field name="name">vuma.route.plan.form</field>
+        <field name="model">vuma.route.plan</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_plan" string="Mark Planned" type="object"
+                            class="btn-secondary" invisible="state != 'draft'"/>
+                    <button name="action_start" string="Start Route" type="object"
+                            class="btn-primary" invisible="state not in ('draft', 'planned')"/>
+                    <button name="action_complete" string="Complete Route" type="object"
+                            class="btn-primary" invisible="state not in ('draft', 'planned', 'in_progress')"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            invisible="state in ('completed', 'cancelled')"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,planned,in_progress,completed"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="date"/>
+                            <field name="user_id"/>
+                            <field name="role"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="vehicle"/>
+                            <field name="town"/>
+                            <field name="started_at" readonly="1"/>
+                            <field name="completed_at" readonly="1"/>
+                            <field name="stop_count"/>
+                            <field name="completed_count"/>
+                        </group>
+                    </group>
+                    <div class="mb-2">
+                        <button name="action_load_customers" type="object"
+                                class="btn btn-secondary"
+                                string="Load Customers (by town or all)"/>
+                    </div>
+                    <notebook>
+                        <page string="Stops" name="stops">
+                            <field name="stop_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="partner_id"/>
+                                    <field name="address" readonly="1"/>
+                                    <field name="contact_name" readonly="1"/>
+                                    <field name="contact_phone" readonly="1"/>
+                                    <field name="planned_time"/>
+                                    <field name="state"/>
+                                    <field name="completed_by_id" readonly="1"/>
+                                    <field name="completed_at" readonly="1"/>
+                                    <field name="notes"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notes" name="notes">
+                            <field name="notes"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vuma_route_plan_search" model="ir.ui.view">
+        <field name="name">vuma.route.plan.search</field>
+        <field name="model">vuma.route.plan</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="user_id"/>
+                <field name="vehicle"/>
+                <field name="town"/>
+                <filter name="today" string="Today"
+                        domain="[('date', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="active" string="Active"
+                        domain="[('state', 'in', ('planned', 'in_progress'))]"/>
+                <group>
+                    <filter name="group_user" string="Driver / Representative"
+                            context="{'group_by': 'user_id'}"/>
+                    <filter name="group_state" string="Status"
+                            context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_vuma_route_plan" model="ir.actions.act_window">
+        <field name="name">Route Plans</field>
+        <field name="res_model">vuma.route.plan</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_route_plan_search"/>
+    </record>
+
+    <!-- Back-office vehicle tracker -->
+    <record id="action_vuma_vehicle_tracker" model="ir.actions.client">
+        <field name="name">Vehicle Tracker</field>
+        <field name="tag">vuma_retail_ops.vehicle_tracker</field>
+    </record>
+
+    <record id="menu_vuma_route_plan" model="ir.ui.menu">
+        <field name="name">Route Plans</field>
+        <field name="parent_id" ref="menu_vuma_dispatch"/>
+        <field name="action" ref="action_vuma_route_plan"/>
+        <field name="sequence">15</field>
+    </record>
+
+    <record id="menu_vuma_vehicle_tracker" model="ir.ui.menu">
+        <field name="name">Vehicle Tracker</field>
+        <field name="parent_id" ref="menu_vuma_dispatch"/>
+        <field name="action" ref="action_vuma_vehicle_tracker"/>
+        <field name="sequence">56</field>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+
+</odoo>

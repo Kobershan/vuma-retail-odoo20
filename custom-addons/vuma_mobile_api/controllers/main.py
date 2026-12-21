@@ -9,10 +9,10 @@ queued with a client UUID and replayed idempotently by
 """
 import json
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from odoo import _, api, fields, http
+from odoo import Command, _, api, fields, http
 from odoo.exceptions import AccessDenied, AccessError, UserError, ValidationError
 from odoo.http import Response, request
 from odoo.http.session import authenticate, logout, save_session
@@ -1037,19 +1037,32 @@ class VumaMobileApi(http.Controller):
             existing = existing.with_env(request.env)
             existing.write({"state": "received", "error": False})
         else:
-            partner = request.env["res.partner"].sudo().browse(
-                _int(payload.get("partner_id"))).exists()
             company = request.env["res.company"].browse(
                 _int(payload.get("company_id"))).exists()
-            if not partner or partner.customer_rank <= 0:
-                return _json({
-                    "ok": False,
-                    "error": _("Choose a customer."),
-                }, 400)
             if not company or company not in request.env.companies:
                 return _json({
                     "ok": False,
                     "error": _("Choose one of your companies."),
+                }, 400)
+            lead = payload.get("lead")
+            if isinstance(lead, dict) and (
+                    (lead.get("name") or "").strip()
+                    or (lead.get("company_name") or "").strip()):
+                try:
+                    partner = MobileOrder._vuma_resolve_lead_partner(
+                        payload, company)
+                except (UserError, ValidationError, ValueError, AccessError) as exc:
+                    return _json({
+                        "ok": False,
+                        "error": exc.args[0] if exc.args else str(exc),
+                    }, 400)
+            else:
+                partner = request.env["res.partner"].sudo().browse(
+                    _int(payload.get("partner_id"))).exists()
+            if not partner or partner.customer_rank <= 0:
+                return _json({
+                    "ok": False,
+                    "error": _("Choose a customer."),
                 }, 400)
             existing = MobileOrder.create({
                 "client_uuid": client_uuid,
@@ -1333,6 +1346,393 @@ class VumaMobileApi(http.Controller):
             "duration_minutes": picking.vuma_delivery_duration_minutes,
             "duration_hours": picking.vuma_delivery_duration_hours,
         })
+
+    @http.route("/vuma/mobile/routes", type="http", auth="public",
+                methods=["GET"], csrf=False)
+    def routes(self, **kwargs):
+        auth_error = self._require_user()
+        if auth_error:
+            return auth_error
+        user = request.env.user
+        company_ids = self._company_ids()
+        plans = request.env["vuma.route.plan"].sudo().search([
+            ("user_id", "=", user.id),
+            ("company_id", "in", company_ids),
+            ("state", "not in", ("completed", "cancelled")),
+        ], order="date asc, id asc", limit=20)
+        trips = request.env["vuma.delivery.trip"].sudo().search([
+            ("driver_id", "=", user.id),
+            ("company_id", "in", company_ids),
+            ("state", "not in", ("closed", "cancelled")),
+        ], order="date asc, id asc", limit=20)
+        routes = [plan._vuma_route_payload() for plan in plans]
+        routes += [trip._vuma_route_payload() for trip in trips]
+
+        def _rank(route):
+            state = route.get("state") or ""
+            state_rank = {
+                "in_progress": 0, "planned": 1, "draft": 2, "completed": 3,
+            }.get(state, 4)
+            return (state_rank, str(route.get("date") or ""),
+                    int(route.get("id") or 0))
+        routes.sort(key=_rank)
+        return _json({"ok": True, "routes": routes})
+
+    @http.route("/vuma/mobile/routes/<string:kind>/<int:route_id>/action",
+                type="http", auth="public", methods=["POST"], csrf=False)
+    def route_action(self, kind=None, route_id=None, **kwargs):
+        auth_error = self._require_user()
+        if auth_error:
+            return auth_error
+        payload = self._payload()
+        action = str(payload.get("action") or "").strip().lower()
+        stop_id = _int(payload.get("stop_id")) if payload.get("stop_id") else None
+        notes = payload.get("notes") or None
+        user = request.env.user
+        manager = self._permissions()["is_manager"]
+        if kind == "plan":
+            plan = request.env["vuma.route.plan"].sudo().browse(
+                _int(route_id)).exists()
+            if not plan:
+                return _json({"ok": False, "error": _("Route plan not found.")}, 404)
+            if plan.user_id != user and not manager:
+                return _json({
+                    "ok": False,
+                    "error": _("This route is assigned to another user."),
+                }, 403)
+            try:
+                if stop_id:
+                    plan.action_vuma_stop(
+                        stop_id, action, user=user, notes=notes)
+                elif action in ("start", "plan", "complete", "cancel"):
+                    if action == "start":
+                        plan.action_start()
+                    elif action == "plan":
+                        plan.action_plan()
+                    elif action == "complete":
+                        plan.action_complete()
+                    else:
+                        plan.action_cancel()
+                else:
+                    raise UserError(_("Unsupported route action."))
+            except (UserError, ValidationError, AccessError) as exc:
+                request.env.cr.rollback()
+                return _json({
+                    "ok": False,
+                    "error": exc.args[0] if exc.args else str(exc),
+                }, 400)
+            return _json({"ok": True, "route": plan._vuma_route_payload()})
+        if kind == "trip":
+            trip = request.env["vuma.delivery.trip"].sudo().browse(
+                _int(route_id)).exists()
+            if not trip:
+                return _json({"ok": False, "error": _("Route trip not found.")}, 404)
+            if trip.driver_id != user and not manager:
+                return _json({
+                    "ok": False,
+                    "error": _("This trip is assigned to another driver."),
+                }, 403)
+            try:
+                if stop_id:
+                    trip.action_vuma_stop(
+                        stop_id, action, user=user, notes=notes)
+                else:
+                    trip.action_vuma_route_action(action)
+            except (UserError, ValidationError, AccessError) as exc:
+                request.env.cr.rollback()
+                return _json({
+                    "ok": False,
+                    "error": exc.args[0] if exc.args else str(exc),
+                }, 400)
+            return _json({"ok": True, "route": trip._vuma_route_payload()})
+        return _json({"ok": False, "error": _("Unknown route type.")}, 400)
+
+    # ------------------------------------------------------- office tools
+    def _require_office_manager(self):
+        auth_error = self._require_user()
+        if auth_error:
+            return auth_error
+        if not self._permissions()["is_manager"]:
+            return _json({
+                "ok": False,
+                "error": _(
+                    "Only a manager can use route planning and the vehicle "
+                    "tracker."),
+            }, 403)
+        return None
+
+    def _office_company_ids(self):
+        company_ids = request.env.user.company_ids.ids
+        return company_ids or self._company_ids()
+
+    @staticmethod
+    def _office_address(partner, delivery=True):
+        if not partner:
+            return ""
+        if delivery:
+            parts = [
+                partner.vuma_delivery_street or partner.street or "",
+                partner.vuma_delivery_street2 or partner.street2 or "",
+                partner.vuma_delivery_city or partner.city or "",
+                partner.vuma_delivery_zip or partner.zip or "",
+            ]
+        else:
+            parts = [
+                partner.street or "", partner.street2 or "",
+                partner.city or "", partner.zip or "",
+            ]
+        return ", ".join(part.strip() for part in parts if part and part.strip())
+
+    @staticmethod
+    def _office_parse_datetime(value):
+        if not value:
+            return False
+        text = str(value).strip()
+        if not text:
+            return False
+        try:
+            parsed = fields.Datetime.to_datetime(text.replace("T", " "))
+            if parsed and parsed.tzinfo:
+                parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+            return parsed
+        except Exception:
+            return False
+
+    @http.route("/vuma/mobile/office/route-plans", type="http", auth="public",
+                methods=["GET"], csrf=False)
+    def office_route_plans(self, **kwargs):
+        error = self._require_office_manager()
+        if error:
+            return error
+        request.env["vuma.route.plan"].sudo().flush_model()
+        plans = request.env["vuma.route.plan"].sudo().search([
+            ("company_id", "in", self._office_company_ids()),
+        ], order="date desc, id desc", limit=200)
+        users = request.env["res.users"].sudo().search([
+            ("share", "=", False),
+            ("active", "=", True),
+            ("company_ids", "in", self._office_company_ids()),
+        ], order="name")
+        staff = []
+        for user in users:
+            if user.has_group("vuma_retail_ops.group_vuma_driver"):
+                role = "driver"
+            elif user.has_group("vuma_retail_ops.group_vuma_sales_rep"):
+                role = "rep"
+            else:
+                role = "rep"
+            staff.append({
+                "id": user.id,
+                "name": user.name or user.login or "",
+                "login": user.login or "",
+                "role": role,
+            })
+        return _json({
+            "ok": True,
+            "plans": [plan._vuma_route_payload() for plan in plans],
+            "staff": staff,
+        })
+
+    @http.route("/vuma/mobile/office/route-plans", type="http", auth="public",
+                methods=["POST"], csrf=False)
+    def office_route_plan_save(self, **kwargs):
+        error = self._require_office_manager()
+        if error:
+            return error
+        payload = self._payload()
+        Plan = request.env["vuma.route.plan"].sudo()
+        plan_id = _int(payload.get("id") or payload.get("plan_id"))
+        plan = Plan.browse(plan_id).exists() if plan_id else Plan
+        company_ids = self._office_company_ids()
+        date_value = fields.Date.context_today(request.env.user)
+        if payload.get("date"):
+            try:
+                date_value = fields.Date.to_date(payload.get("date"))
+            except Exception:
+                return _json({
+                    "ok": False,
+                    "error": _("Enter a valid route date (YYYY-MM-DD)."),
+                }, 400)
+        user = request.env["res.users"].sudo().browse(
+            _int(payload.get("user_id"))).exists()
+        if not user or user.share or not user.active:
+            return _json({
+                "ok": False,
+                "error": _("Choose the driver or representative for this route."),
+            }, 400)
+        if plan and plan.company_id.id not in company_ids:
+            return _json({
+                "ok": False,
+                "error": _("This route belongs to another company."),
+            }, 403)
+        company = plan.company_id if plan else (
+            user.company_id if user.company_id.id in company_ids
+            else request.env["res.company"].browse(company_ids[0]))
+        role = str(payload.get("role") or "").strip().lower()
+        if role not in ("rep", "driver"):
+            role = (
+                "driver"
+                if user.has_group("vuma_retail_ops.group_vuma_driver")
+                and not user.has_group("vuma_retail_ops.group_vuma_sales_rep")
+                else "rep"
+            )
+        vals = {
+            "date": date_value,
+            "user_id": user.id,
+            "role": role,
+            "vehicle": (payload.get("vehicle") or "").strip() or False,
+            "town": (payload.get("town") or "").strip() or False,
+            "notes": payload.get("notes") or False,
+        }
+        if not plan:
+            vals["company_id"] = company.id
+        commands = []
+        stops_payload = payload.get("stops")
+        if not isinstance(stops_payload, list):
+            stops_payload = None
+        if stops_payload is not None:
+            existing = {stop.id: stop for stop in plan.stop_ids} if plan else {}
+            incoming_ids = set()
+            for index, item in enumerate(stops_payload):
+                if not isinstance(item, dict):
+                    continue
+                stop_id = _int(item.get("id"))
+                partner = request.env["res.partner"].sudo().browse(
+                    _int(item.get("partner_id"))).exists()
+                if not partner:
+                    continue
+                planned = self._office_parse_datetime(item.get("planned_time"))
+                stop_vals = {
+                    "partner_id": partner.id,
+                    "sequence": (index + 1) * 10,
+                    "planned_time": planned,
+                    "notes": (item.get("notes") or "").strip() or False,
+                }
+                if stop_id and stop_id in existing:
+                    incoming_ids.add(stop_id)
+                    commands.append(Command.update(stop_id, stop_vals))
+                else:
+                    commands.append(Command.create(stop_vals))
+            for stop in plan.stop_ids if plan else []:
+                if stop.id not in incoming_ids:
+                    commands.append(Command.delete(stop.id))
+            vals["stop_ids"] = commands
+        try:
+            if plan:
+                plan.write(vals)
+            else:
+                plan = Plan.create(vals)
+                if not plan.name or plan.name == "New":
+                    plan.write({
+                        "name": request.env["ir.sequence"].sudo()
+                        .next_by_code("vuma.route.plan") or plan.name,
+                    })
+                plan.action_plan()
+            plan.invalidate_recordset()
+        except (UserError, ValidationError, AccessError) as exc:
+            request.env.cr.rollback()
+            return _json({
+                "ok": False,
+                "error": exc.args[0] if exc.args else str(exc),
+            }, 400)
+        return _json({"ok": True, "plan": plan._vuma_route_payload()})
+
+    @http.route("/vuma/mobile/office/route-plans/<int:plan_id>/action",
+                type="http", auth="public", methods=["POST"], csrf=False)
+    def office_route_plan_action(self, plan_id=None, **kwargs):
+        error = self._require_office_manager()
+        if error:
+            return error
+        payload = self._payload()
+        action = str(payload.get("action") or "").strip().lower()
+        plan = request.env["vuma.route.plan"].sudo().browse(
+            _int(plan_id)).exists()
+        if not plan:
+            return _json({"ok": False, "error": _("Route plan not found.")}, 404)
+        if plan.company_id.id not in self._office_company_ids():
+            return _json({
+                "ok": False,
+                "error": _("This route belongs to another company."),
+            }, 403)
+        try:
+            if action == "plan":
+                plan.action_plan()
+            elif action == "start":
+                plan.action_start()
+            elif action == "complete":
+                plan.action_complete()
+            elif action == "cancel":
+                plan.action_cancel()
+            elif action == "reset":
+                plan.write({
+                    "state": "planned",
+                    "started_at": False,
+                    "completed_at": False,
+                })
+                plan.stop_ids.write({
+                    "state": "pending",
+                    "arrived_at": False,
+                    "completed_at": False,
+                    "completed_by_id": False,
+                })
+            else:
+                raise UserError(_("Unsupported route action."))
+            plan.invalidate_recordset()
+        except (UserError, ValidationError, AccessError) as exc:
+            request.env.cr.rollback()
+            return _json({
+                "ok": False,
+                "error": exc.args[0] if exc.args else str(exc),
+            }, 400)
+        return _json({"ok": True, "plan": plan._vuma_route_payload()})
+
+    @http.route("/vuma/mobile/office/customers", type="http", auth="public",
+                methods=["GET"], csrf=False)
+    def office_customers(self, **kwargs):
+        error = self._require_office_manager()
+        if error:
+            return error
+        query = (kwargs.get("query") or "").strip()
+        domain = [
+            ("customer_rank", ">", 0),
+            ("active", "=", True),
+            "|", ("company_id", "=", False),
+            ("company_id", "in", self._office_company_ids()),
+        ]
+        if query:
+            domain = [*domain, "|", "|", "|", "|",
+                      ("name", "ilike", query),
+                      ("phone", "ilike", query),
+                      ("email", "ilike", query),
+                      ("city", "ilike", query),
+                      ("vat", "ilike", query)]
+        partners = request.env["res.partner"].sudo().search(
+            domain, order="name, id", limit=200)
+        return _json({"ok": True, "customers": [{
+            "id": partner.id,
+            "name": partner.name or "",
+            "company_name": partner.commercial_company_name or "",
+            "city": partner.city or "",
+            "address": self._office_address(partner, delivery=True),
+            "phone": partner.phone or "",
+            "contact_name": (
+                partner.vuma_delivery_contact_name or partner.name or ""),
+            "contact_phone": (
+                partner.vuma_delivery_contact_phone
+                or partner.phone or ""),
+            "latitude": partner.vuma_route_latitude or 0.0,
+            "longitude": partner.vuma_route_longitude or 0.0,
+        } for partner in partners]})
+
+    @http.route("/vuma/mobile/office/tracker", type="http", auth="public",
+                methods=["GET"], csrf=False)
+    def office_tracker(self, **kwargs):
+        error = self._require_office_manager()
+        if error:
+            return error
+        Location = request.env["vuma.staff.location"].sudo().with_context(
+            allowed_company_ids=self._office_company_ids())
+        return _json(Location.vuma_tracker_snapshot())
 
     @http.route(["/vuma/mobile/location", "/vuma/mobile/locations"],
                 type="http", auth="public", methods=["GET", "POST"], csrf=False)

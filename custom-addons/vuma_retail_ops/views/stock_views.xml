@@ -14,10 +14,11 @@
                 <field name="line_count"/>
                 <field name="counted_count"/>
                 <field name="difference_count"/>
+                <field name="needs_recount_count"/>
                 <field name="difference_value" sum="Variance"/>
                 <field name="state" widget="badge"
                        decoration-success="state == 'approved'"
-                       decoration-warning="state == 'pending'"/>
+                       decoration-warning="state in ('pending','recount')"/>
             </list>
         </field>
     </record>
@@ -29,15 +30,21 @@
                 <header>
                     <button name="action_load_quants" string="Load Stock" type="object"
                             class="btn-secondary" invisible="state != 'draft'"/>
-                    <button name="action_submit" string="Submit for Approval"
+                    <button name="action_submit_count" string="Submit First Count"
                             type="object" class="btn-primary" invisible="state != 'counting'"/>
+                    <button name="action_submit" string="Submit Second Count"
+                            type="object" class="btn-primary" invisible="state != 'recount'"/>
+                    <button name="action_reset_count" string="Reset Count"
+                            type="object" class="btn-secondary"
+                            invisible="state not in ('counting', 'recount')"
+                            confirm="Clear every entered quantity and restart this count?"/>
                     <button name="action_approve" string="Approve &amp; Adjust"
                             type="object" class="btn-primary" invisible="state != 'pending'"
                             groups="vuma_retail_ops.group_vuma_ops_manager,vuma_retail_ops.group_vuma_owner"/>
                     <button name="action_cancel" string="Cancel" type="object"
                             invisible="state in ('approved','cancelled')"/>
                     <field name="state" widget="statusbar"
-                           statusbar_visible="draft,counting,pending,approved"/>
+                           statusbar_visible="draft,counting,recount,pending,approved"/>
                 </header>
                 <sheet>
                     <div class="oe_title">
@@ -50,14 +57,18 @@
                             <field name="warehouse_id"/>
                             <field name="location_id"/>
                             <field name="count_type"/>
-                            <field name="product_category_id"
-                                   invisible="count_type != 'category'"/>
+                            <field name="supplier_id"/>
+                            <field name="department_id"/>
+                            <field name="product_category_id"/>
+                            <field name="product_id"/>
+                            <field name="lot_id"/>
                         </group>
                         <group>
                             <field name="user_id"/>
                             <field name="line_count"/>
                             <field name="counted_count"/>
                             <field name="difference_count"/>
+                            <field name="needs_recount_count"/>
                             <field name="difference_value"/>
                             <field name="currency_id" invisible="1"/>
                             <field name="tolerance_amount"/>
@@ -67,24 +78,29 @@
                             <field name="approved_date" readonly="1"/>
                         </group>
                     </group>
-                    <field name="line_ids" readonly="state not in ('counting',)">
+                    <field name="line_ids" readonly="state not in ('counting', 'recount')">
                         <list editable="bottom">
-                            <field name="product_id"/>
-                            <field name="location_id"/>
-                            <field name="lot_id"/>
-                            <field name="uom_id" groups="uom.group_uom"/>
-                            <field name="system_qty"/>
-                            <field name="counted_qty"/>
-                            <field name="recount_qty"/>
-                            <field name="is_recounted"/>
+                            <field name="product_id" readonly="1"/>
+                            <field name="location_id" readonly="1"/>
+                            <field name="lot_id" readonly="1"/>
+                            <field name="uom_id" groups="uom.group_uom" readonly="1"/>
+                            <field name="system_qty" invisible="count_state in ('counting', 'recount')"/>
+                            <field name="counted_qty"
+                                   readonly="count_state not in ('counting',)"/>
+                            <field name="recount_qty"
+                                   readonly="count_state not in ('recount',)"/>
+                            <field name="is_recounted"
+                                   readonly="count_state not in ('recount',)"/>
+                            <field name="needs_recount" optional="show"/>
                             <field name="counted_by_id" readonly="1"/>
-                            <field name="recounted_by_id"/>
-                            <field name="difference"/>
-                            <field name="cost"/>
+                            <field name="recounted_by_id" readonly="1"/>
+                            <field name="difference" invisible="count_state in ('counting', 'recount')"/>
+                            <field name="cost" groups="vuma_retail_ops.group_vuma_ops_manager,vuma_retail_ops.group_vuma_owner"/>
                             <field name="currency_id" column_invisible="1"/>
-                            <field name="value_difference" sum="Value"/>
+                            <field name="value_difference" sum="Value"
+                                   invisible="count_state in ('counting', 'recount')"/>
                             <field name="reason"/>
-                            <field name="is_counted"/>
+                            <field name="is_counted" readonly="count_state not in ('counting',)"/>
                             <field name="note"/>
                         </list>
                     </field>
@@ -98,6 +114,86 @@
         <field name="name">Stock Counts</field>
         <field name="res_model">vuma.stock.count</field>
         <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Approved stock take variance report: increases, decreases and drastic changes -->
+    <record id="view_stock_count_line_variance_list" model="ir.ui.view">
+        <field name="name">vuma.stock.count.line.variance.list</field>
+        <field name="model">vuma.stock.count.line</field>
+        <field name="arch" type="xml">
+            <list string="Stock Variance Report"
+                  decoration-danger="difference &lt; 0"
+                  decoration-success="difference &gt; 0"
+                  decoration-warning="is_drastic">
+                <field name="count_id"/>
+                <field name="count_date"/>
+                <field name="product_name"/>
+                <field name="department_id"/>
+                <field name="categ_id"/>
+                <field name="supplier_id"/>
+                <field name="location_id"/>
+                <field name="lot_id"/>
+                <field name="system_qty"/>
+                <field name="final_qty"/>
+                <field name="difference"/>
+                <field name="value_difference" sum="Value Variance"/>
+                <field name="is_drastic"/>
+                <field name="reason"/>
+                <field name="count_state" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_stock_count_line_variance_search" model="ir.ui.view">
+        <field name="name">vuma.stock.count.line.variance.search</field>
+        <field name="model">vuma.stock.count.line</field>
+        <field name="arch" type="xml">
+            <search string="Stock Variance Report">
+                <field name="product_name"/>
+                <field name="count_id"/>
+                <field name="count_date"/>
+                <field name="department_id"/>
+                <field name="categ_id"/>
+                <field name="supplier_id"/>
+                <field name="location_id"/>
+                <field name="lot_id"/>
+                <filter name="approved" string="Approved Counts"
+                        domain="[('count_state', '=', 'approved')]"/>
+                <filter name="increase" string="Increase"
+                        domain="[('difference', '&gt;', 0)]"/>
+                <filter name="decrease" string="Decrease"
+                        domain="[('difference', '&lt;', 0)]"/>
+                <filter name="drastic" string="Drastic Changes"
+                        domain="[('is_drastic', '=', True)]"/>
+                <separator/>
+                <filter name="this_month" string="This Month"
+                        domain="[('count_date', '&gt;=', (context_today().replace(day=1)).strftime('%Y-%m-%d'))]"/>
+                <filter name="last_30_days" string="Last 30 Days"
+                        domain="[('count_date', '&gt;=', (context_today() - relativedelta(days=30)).strftime('%Y-%m-%d'))]"/>
+                <group>
+                    <filter name="group_department" string="Department"
+                            context="{'group_by': 'department_id'}"/>
+                    <filter name="group_category" string="Category"
+                            context="{'group_by': 'categ_id'}"/>
+                    <filter name="group_supplier" string="Supplier"
+                            context="{'group_by': 'supplier_id'}"/>
+                    <filter name="group_warehouse" string="Warehouse"
+                            context="{'group_by': 'warehouse_id'}"/>
+                    <filter name="group_count" string="Stock Take"
+                            context="{'group_by': 'count_id'}"/>
+                    <filter name="group_date" string="Date"
+                            context="{'group_by': 'count_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_stock_variance_report" model="ir.actions.act_window">
+        <field name="name">Stock Variance Report</field>
+        <field name="res_model">vuma.stock.count.line</field>
+        <field name="view_mode">list,pivot,graph,form</field>
+        <field name="view_id" ref="view_stock_count_line_variance_list"/>
+        <field name="search_view_id" ref="view_stock_count_line_variance_search"/>
+        <field name="domain">[('count_state', '=', 'approved'), ('is_counted', '=', True), ('difference', '!=', 0)]</field>
+        <field name="context">{'search_default_approved': 1}</field>
     </record>
 
     <!-- Cycle plan -->
@@ -255,6 +351,12 @@
         <field name="parent_id" ref="menu_vuma_warehouse"/>
         <field name="action" ref="action_stock_count"/>
         <field name="sequence">10</field>
+    </record>
+    <record id="menu_stock_variance_report" model="ir.ui.menu">
+        <field name="name">Stock Variance Report</field>
+        <field name="parent_id" ref="menu_vuma_warehouse"/>
+        <field name="action" ref="action_stock_variance_report"/>
+        <field name="sequence">15</field>
     </record>
     <record id="menu_cycle_plan" model="ir.ui.menu">
         <field name="name">Cycle Count Plans</field>

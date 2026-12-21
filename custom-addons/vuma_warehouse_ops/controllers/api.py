@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from odoo import _, fields, http
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import Response, request
 
 
@@ -64,19 +64,111 @@ class VumaWarehouseApi(http.Controller):
             return _json({"ok": False, "error": "Internal users only."}, 403)
         return None
 
+    def _is_manager(self):
+        user = request.env.user
+        return (
+            user.has_group("vuma_warehouse_ops.group_vuma_warehouse_manager")
+            or user.has_group("base.group_system")
+            or user.has_group("vuma_retail_ops.group_vuma_ops_manager")
+            or user.has_group("vuma_retail_ops.group_vuma_owner")
+        )
+
     def _can(self, permission):
         user = request.env.user
-        if user.has_group("vuma_warehouse_ops.group_vuma_warehouse_manager") \
-                or user.has_group("base.group_system") \
-                or user.has_group("vuma_retail_ops.group_vuma_ops_manager") \
-                or user.has_group("vuma_retail_ops.group_vuma_owner"):
+        if self._is_manager():
             return True
-        if not user.has_group("vuma_warehouse_ops.group_vuma_warehouse_staff"):
-            return False
-        return permission in ("receiving", "picking", "dispatch", "stocktake")
+        row = request.env["vuma.warehouse.permission"].sudo().search([
+            ("user_id", "=", user.id)], limit=1)
+        if row:
+            return bool(row[permission])
+        return user.has_group(
+            "vuma_warehouse_ops.group_vuma_warehouse_staff")
 
     def _deny(self, permission):
         return _json({"ok": False, "error": "No %s permission for this user." % permission}, 403)
+
+    def _company(self):
+        """The company the tablet selected, validated against the user."""
+        user = request.env.user
+        allowed = request.env["res.company"].sudo().browse(
+            user.company_ids.ids).exists()
+        raw = (request.httprequest.headers.get("X-Vuma-Company-Id")
+               or request.params.get("company_id"))
+        if not raw and request.httprequest.method != "GET":
+            raw = _payload().get("company_id")
+        if raw:
+            company = request.env["res.company"].sudo().browse(
+                _int(raw)).exists()
+            if company and company in allowed:
+                return company
+        current = request.env.company
+        if current in allowed:
+            return current
+        return allowed[:1] or current
+
+    def _company_options(self):
+        companies = request.env["res.company"].sudo().browse(
+            request.env.user.company_ids.ids).exists()
+        return [{"id": company.id, "name": company.name}
+                for company in companies.sorted("name")]
+
+    def _pack_rows(self, product):
+        template = product.product_tmpl_id
+        packs = []
+        if "vuma_pack_line_ids" in template._fields:
+            for pack in template.vuma_pack_line_ids.sorted(
+                    lambda line: (line.sequence, line.id)):
+                variant = (
+                    product if product in pack.product_ids
+                    else (pack.product_ids[:1] or product))
+                name = getattr(pack, "name", "") or ""
+                if hasattr(pack, "_vuma_pack_name"):
+                    name = pack._vuma_pack_name() or name
+                packs.append({
+                    "variant_id": variant.id,
+                    "name": name or _("Pack"),
+                    "barcode": variant.barcode or pack.barcode or "",
+                    "units_per_pack": _number(
+                        getattr(variant, "vuma_units_per_pack", 0.0)
+                        or pack.units_per_pack or 1.0),
+                    "sequence": pack.sequence or 0,
+                })
+        if not packs:
+            packs.append({
+                "variant_id": product.id,
+                "name": _("Loose"),
+                "barcode": product.barcode or "",
+                "units_per_pack": 1.0,
+                "sequence": 0,
+            })
+        return packs
+
+    def _line_pack_info(self, line):
+        product = line.product_id
+        template = product.product_tmpl_id
+        pack_name = ""
+        sequence = 0
+        units = 1.0
+        pack = getattr(product, "vuma_pack_size_id", False)
+        if pack:
+            pack_name = pack.name or ""
+            sequence = pack.sequence or 0
+        if "vuma_pack_line_ids" in template._fields:
+            for row in template.vuma_pack_line_ids.sorted(
+                    lambda item: (item.sequence, item.id)):
+                if product in row.product_ids:
+                    row_name = getattr(row, "name", "") or ""
+                    if hasattr(row, "_vuma_pack_name"):
+                        row_name = row._vuma_pack_name() or row_name
+                    pack_name = row_name or pack_name
+                    sequence = row.sequence or sequence
+                    units = _number(row.units_per_pack) or units
+                    break
+        units = _number(
+            getattr(product, "vuma_units_per_pack", 0.0)) or units or 1.0
+        if not pack_name:
+            pack_name = _("Loose")
+        return pack_name, sequence, units
 
     @http.route("/vuma/mobile/warehouse/bootstrap", type="http", auth="public",
                 methods=["GET"], csrf=False)
@@ -84,12 +176,16 @@ class VumaWarehouseApi(http.Controller):
         error = self._auth_error()
         if error:
             return error
+        company = self._company()
         return _json({
             "ok": True,
             "permissions": {
                 name: self._can(name)
                 for name in ("receiving", "picking", "dispatch", "stocktake")
             },
+            "companies": self._company_options(),
+            "current_company_id": company.id,
+            "can_approve_stocktake": self._is_manager(),
             "supplier_payment_basis": request.env.user.has_group(
                 "vuma_warehouse_ops.group_vuma_warehouse_staff"),
         })
@@ -115,6 +211,7 @@ class VumaWarehouseApi(http.Controller):
                 "damaged_qty": move.vuma_damaged_qty or 0.0,
                 "uom": move.uom_id.name,
                 "price_unit": move.price_unit or move.product_id.standard_price,
+                "packs": self._pack_rows(move.product_id),
             } for move in picking.move_ids if move.product_id],
             "issues": [{
                 "id": issue.id,
@@ -139,12 +236,13 @@ class VumaWarehouseApi(http.Controller):
             return error
         if not self._can("receiving"):
             return self._deny("receiving")
-        company_ids = request.env.companies.ids
-        pickings = request.env["stock.picking"].search([
-            ("picking_type_code", "=", "incoming"),
-            ("company_id", "in", company_ids),
-            ("state", "not in", ("cancel",)),
-        ], order="scheduled_date desc, id desc", limit=100)
+        company = self._company()
+        pickings = request.env["stock.picking"].sudo().with_company(
+            company).search([
+                ("picking_type_code", "=", "incoming"),
+                ("company_id", "=", company.id),
+                ("state", "not in", ("cancel",)),
+            ], order="scheduled_date desc, id desc", limit=100)
         return _json({"ok": True, "pickings": [
             self._picking_payload(p) for p in pickings]})
 
@@ -157,12 +255,14 @@ class VumaWarehouseApi(http.Controller):
         if not self._can("receiving"):
             return self._deny("receiving")
         payload = _payload()
-        picking = request.env["stock.picking"].browse(_int(picking_id))
+        company = self._company()
+        picking = request.env["stock.picking"].sudo().with_company(
+            company).browse(_int(picking_id))
         if not picking.exists() or picking.picking_type_code != "incoming":
             return _json({"ok": False, "error": "Goods receipt not found."}, 404)
-        if picking.company_id.id not in request.env.companies.ids:
+        if picking.company_id != company:
             return _json({"ok": False, "error": "Not allowed for this company."}, 403)
-        move = request.env["stock.move"].browse(_int(payload.get("move_id")))
+        move = request.env["stock.move"].sudo().browse(_int(payload.get("move_id")))
         if not move.exists() or move.picking_id != picking:
             return _json({"ok": False, "error": "Receipt line not found."}, 400)
         photos = payload.get("photos") or []
@@ -172,7 +272,8 @@ class VumaWarehouseApi(http.Controller):
                 "error": "At least one damage photo is required.",
             }, 400)
         try:
-            issue = request.env["vuma.receipt.issue"].create({
+            issue = request.env["vuma.receipt.issue"].sudo().with_company(
+                company).create({
                 "picking_id": picking.id,
                 "move_id": move.id,
                 "product_id": move.product_id.id,
@@ -207,6 +308,142 @@ class VumaWarehouseApi(http.Controller):
             request.env.cr.rollback()
             return _json({"ok": False, "error": str(exc)}, 400)
         return _json({"ok": True, "issue": self._issue_payload(issue)})
+
+    @http.route("/vuma/mobile/warehouse/receiving/<int:picking_id>/submit",
+                type="http", auth="public", methods=["POST"], csrf=False)
+    def warehouse_receiving_submit(self, picking_id=None, **kwargs):
+        """Save every adjusted line on a goods receipt in one transaction.
+
+        The tablet keeps the accepted, damaged and short quantities for each
+        line so moving between lines never wipes an earlier entry.
+        """
+        error = self._auth_error()
+        if error:
+            return error
+        if not self._can("receiving"):
+            return self._deny("receiving")
+        company = self._company()
+        payload = _payload()
+        picking = request.env["stock.picking"].sudo().with_company(
+            company).browse(_int(picking_id))
+        if not picking.exists() or picking.picking_type_code != "incoming":
+            return _json({"ok": False, "error": "Goods receipt not found."}, 404)
+        if picking.company_id != company:
+            return _json({"ok": False, "error": "Not allowed for this company."}, 403)
+        items = payload.get("lines") or []
+        if not isinstance(items, list) or not items:
+            return _json({"ok": False, "error": "No receipt lines supplied."}, 400)
+        moves = {move.id: move for move in picking.move_ids if move.product_id}
+        prepared = []
+        for item in items:
+            if not isinstance(item, dict):
+                return _json({"ok": False, "error": "Invalid receipt line."}, 400)
+            move = moves.get(_int(item.get("move_id")))
+            if not move:
+                return _json({
+                    "ok": False, "error": "Receipt line not found."}, 400)
+            demand = move.product_uom_qty or 0.0
+            accepted = _number(item.get("received_qty"), demand)
+            if accepted < 0:
+                return _json({
+                    "ok": False,
+                    "error": "%s cannot have a negative received quantity." % (
+                        move.product_id.display_name),
+                }, 400)
+            damaged = _number(item.get("damaged_qty"))
+            if damaged < 0:
+                return _json({
+                    "ok": False,
+                    "error": "Damaged quantity cannot be negative."}, 400)
+            if "short_qty" in item:
+                short = max(0.0, _number(item.get("short_qty")))
+            else:
+                short = max(0.0, demand - accepted - damaged)
+            reason = (item.get("reason") or "").strip()
+            photos = item.get("photos") or []
+            if damaged > 0 or short > 0:
+                if not reason:
+                    return _json({
+                        "ok": False,
+                        "error": "Enter a reason for the shortage or damage on %s." % (
+                            move.product_id.display_name),
+                    }, 400)
+                if not isinstance(photos, list) or not photos:
+                    return _json({
+                        "ok": False,
+                        "error": "Take at least one photo for the shortage or damage on %s." % (
+                            move.product_id.display_name),
+                    }, 400)
+            prepared.append((move, accepted, damaged, short, reason, photos, item))
+        try:
+            if picking.state == "draft":
+                picking.action_confirm()
+            if picking.state in ("confirmed", "partially_available"):
+                picking.action_assign()
+            Issue = request.env["vuma.receipt.issue"].sudo().with_company(company)
+            issues = request.env["vuma.receipt.issue"]
+            listed_ids = set()
+            for move, accepted, damaged, short, reason, photos, item in prepared:
+                listed_ids.add(move.id)
+                move.write({
+                    "quantity": max(0.0, accepted),
+                    "picked": True,
+                })
+                if damaged > 0 or short > 0:
+                    issue = Issue.create({
+                        "picking_id": picking.id,
+                        "move_id": move.id,
+                        "product_id": move.product_id.id,
+                        "uom_id": move.uom_id.id,
+                        "damaged_qty": damaged,
+                        "short_qty": short,
+                        "reason": reason or _("Short or damaged on receipt"),
+                        "notes": item.get("notes") or False,
+                        "disposition": item.get("disposition") or "quarantine",
+                        "bill_id": _int(item.get("bill_id")) or False,
+                        "unit_price": (
+                            _number(item.get("unit_price"))
+                            if item.get("unit_price") else
+                            move.price_unit or move.product_id.standard_price),
+                    })
+                    for index, photo in enumerate(photos):
+                        if isinstance(photo, dict):
+                            data = photo.get("data") or photo.get("base64") or ""
+                            name = photo.get("name") or "damage-%s-%s.jpg" % (
+                                issue.id, index + 1)
+                        else:
+                            data = photo
+                            name = "damage-%s-%s.jpg" % (issue.id, index + 1)
+                        issue.action_attach_photo(name, data)
+                    if payload.get("submit", True):
+                        issue.action_submit()
+                    issues |= issue
+            for line in picking.move_ids:
+                if line.id in listed_ids or line.state in ("done", "cancel"):
+                    continue
+                line.write({
+                    "quantity": line.product_uom_qty,
+                    "picked": True,
+                })
+            picking.with_context(
+                skip_backorder=True, cancel_backorder=True).button_validate()
+            if payload.get("create_return", True):
+                for issue in issues.filtered(lambda record: record.damaged_qty > 0):
+                    issue._create_quarantine_transfer()
+                    if picking.state == "done":
+                        issue.action_create_return()
+        except (UserError, ValidationError, AccessError) as exc:
+            request.env.cr.rollback()
+            return _json({"ok": False, "error": str(exc)}, 400)
+        return _json({
+            "ok": True,
+            "issues": [self._issue_payload(issue) for issue in issues],
+            "picking": {
+                "id": picking.id,
+                "name": picking.name,
+                "state": picking.state,
+            },
+        })
 
     def _receive_picking(self, picking, move, received_qty):
         """Set accepted quantity on one line and validate the receipt."""
@@ -309,10 +546,12 @@ class VumaWarehouseApi(http.Controller):
             return error
         if not self._can("picking"):
             return self._deny("picking")
-        slips = request.env["vuma.picking.slip"].search([
-            ("company_id", "in", request.env.companies.ids),
-            ("state", "!=", "done"),
-        ], order="date desc, id desc", limit=100)
+        company = self._company()
+        slips = request.env["vuma.picking.slip"].sudo().with_company(
+            company).search([
+                ("company_id", "=", company.id),
+                ("state", "!=", "done"),
+            ], order="date desc, id desc", limit=100)
         return _json({"ok": True, "slips": [
             self._slip_payload(s) for s in slips]})
 
@@ -325,9 +564,13 @@ class VumaWarehouseApi(http.Controller):
         if not self._can("picking"):
             return self._deny("picking")
         payload = _payload()
-        slip = request.env["vuma.picking.slip"].browse(_int(slip_id))
+        company = self._company()
+        slip = request.env["vuma.picking.slip"].sudo().with_company(
+            company).browse(_int(slip_id))
         if not slip.exists() or slip.state == "done":
             return _json({"ok": False, "error": "Picking slip is not open."}, 400)
+        if slip.company_id != company:
+            return _json({"ok": False, "error": "Not allowed for this company."}, 403)
         try:
             for item in payload.get("lines") or []:
                 line = slip.line_ids.filtered(
@@ -385,10 +628,12 @@ class VumaWarehouseApi(http.Controller):
             return error
         if not self._can("dispatch"):
             return self._deny("dispatch")
-        trips = request.env["vuma.delivery.trip"].search([
-            ("company_id", "in", request.env.companies.ids),
-            ("state", "not in", ("closed", "cancelled")),
-        ], order="date desc, id desc", limit=50)
+        company = self._company()
+        trips = request.env["vuma.delivery.trip"].sudo().with_company(
+            company).search([
+                ("company_id", "=", company.id),
+                ("state", "not in", ("closed", "cancelled")),
+            ], order="date desc, id desc", limit=50)
         return _json({"ok": True, "trips": [
             self._trip_payload(t) for t in trips]})
 
@@ -401,9 +646,13 @@ class VumaWarehouseApi(http.Controller):
         if not self._can("dispatch"):
             return self._deny("dispatch")
         payload = _payload()
-        picking = request.env["stock.picking"].browse(_int(picking_id))
+        company = self._company()
+        picking = request.env["stock.picking"].sudo().with_company(
+            company).browse(_int(picking_id))
         if not picking.exists() or picking.picking_type_code != "outgoing":
             return _json({"ok": False, "error": "Delivery not found."}, 404)
+        if picking.company_id != company:
+            return _json({"ok": False, "error": "Not allowed for this company."}, 403)
         try:
             picking.action_vuma_capture_pod({
                 "name": payload.get("name") or "",
@@ -428,33 +677,86 @@ class VumaWarehouseApi(http.Controller):
 
     # ------------------------------------------------------------ stock take
     def _count_payload(self, count, with_lines=False):
+        state = count.state
         data = {
             "id": count.id,
             "name": count.name,
             "date": count.date,
-            "state": count.state,
-            "warehouse": count.warehouse_id.name,
+            "state": state,
+            "company_id": count.company_id.id,
+            "company_name": count.company_id.name or "",
+            "warehouse_id": count.warehouse_id.id or False,
+            "warehouse": count.warehouse_id.name or "",
+            "location_id": count.location_id.id or False,
             "location": count.location_id.complete_name or "",
             "count_type": count.count_type,
+            "supplier_id": count.supplier_id.id or False,
+            "supplier_name": count.supplier_id.name or "",
+            "department_id": count.department_id.id or False,
+            "department_name": count.department_id.name or "",
+            "product_category_id": count.product_category_id.id or False,
+            "product_category_name": count.product_category_id.name or "",
+            "product_id": count.product_id.id or False,
+            "product_name": count.product_id.display_name or "",
+            "lot_id": count.lot_id.id or False,
+            "lot_name": count.lot_id.name or "",
+            "notes": count.notes or "",
             "line_count": count.line_count,
             "counted_count": count.counted_count,
             "difference_count": count.difference_count,
+            "needs_recount_count": count.needs_recount_count,
             "difference_value": count.difference_value,
         }
         if with_lines:
-            data["lines"] = [{
-                "id": line.id,
-                "product_id": line.product_id.id,
-                "product": line.product_id.display_name,
-                "barcode": line.product_id.barcode or "",
-                "location": line.location_id.complete_name or "",
-                "system_qty": line.system_qty,
-                "counted_qty": line.counted_qty,
-                "difference": line.difference,
-                "is_counted": line.is_counted,
-                "reason": line.reason or "",
-                "uom": line.uom_id.name,
-            } for line in count.line_ids]
+            show_values = state == "approved"
+            lines = []
+            for line in count.line_ids:
+                pack_name, pack_sequence, units_per_pack = \
+                    self._line_pack_info(line)
+                row = {
+                    "id": line.id,
+                    "product_id": line.product_id.id,
+                    "template_id": line.product_id.product_tmpl_id.id,
+                    "template_name": line.product_id.product_tmpl_id.display_name,
+                    "product": line.product_id.display_name,
+                    "barcode": line.product_id.barcode or "",
+                    "pack_name": pack_name,
+                    "pack_sequence": pack_sequence,
+                    "units_per_pack": units_per_pack,
+                    "location": line.location_id.complete_name or "",
+                    "lot_id": line.lot_id.id or False,
+                    "lot_name": line.lot_id.name or "",
+                    "counted_qty": line.counted_qty,
+                    "recount_qty": line.recount_qty,
+                    "is_counted": line.is_counted,
+                    "is_recounted": line.is_recounted,
+                    "needs_recount": bool(line.difference) and not line.is_recounted,
+                    "reason": line.reason or "",
+                    "uom": line.uom_id.name,
+                }
+                if show_values:
+                    row.update({
+                        "system_qty": line.system_qty,
+                        "difference": line.difference,
+                        "value_difference": line.value_difference,
+                        "cost": line.cost,
+                    })
+                elif state in ("pending", "recount"):
+                    # Keep the blind count blind: only reveal the system
+                    # quantity on the approved variance report.
+                    row.update({
+                        "system_qty": 0.0,
+                        "difference": 0.0,
+                        "value_difference": 0.0,
+                    })
+                else:
+                    row.update({
+                        "system_qty": 0.0,
+                        "difference": 0.0,
+                        "value_difference": 0.0,
+                    })
+                lines.append(row)
+            data["lines"] = lines
         return data
 
     @http.route("/vuma/mobile/warehouse/stockcounts", type="http", auth="public",
@@ -465,10 +767,12 @@ class VumaWarehouseApi(http.Controller):
             return error
         if not self._can("stocktake"):
             return self._deny("stocktake")
-        counts = request.env["vuma.stock.count"].search([
-            ("company_id", "in", request.env.companies.ids),
-            ("state", "!=", "cancelled"),
-        ], order="date desc, id desc", limit=50)
+        company = self._company()
+        counts = request.env["vuma.stock.count"].sudo().with_company(
+            company).search([
+                ("company_id", "=", company.id),
+                ("state", "!=", "cancelled"),
+            ], order="date desc, id desc", limit=50)
         return _json({"ok": True, "counts": [
             self._count_payload(c, with_lines=True) for c in counts]})
 
@@ -481,21 +785,42 @@ class VumaWarehouseApi(http.Controller):
         if not self._can("stocktake"):
             return self._deny("stocktake")
         payload = _payload()
-        warehouse = request.env["stock.warehouse"].search([
-            ("company_id", "in", request.env.companies.ids)], limit=1)
+        company = self._company()
+        warehouse = request.env["stock.warehouse"].sudo().with_company(
+            company).search([("company_id", "=", company.id)], limit=1)
         if not warehouse:
             return _json({"ok": False, "error": "No warehouse configured."}, 400)
-        location = request.env["stock.location"].browse(
-            _int(payload.get("location_id"))) or warehouse.lot_stock_id
+        location = request.env["stock.location"].sudo().browse(
+            _int(payload.get("location_id"))).exists()
+        if location:
+            if location.usage != "internal" or location.company_id != company:
+                return _json({
+                    "ok": False,
+                    "error": "Choose a stock location for this company."}, 400)
+        else:
+            location = warehouse.lot_stock_id
+        if location.warehouse_id:
+            warehouse = location.warehouse_id
+        vals = {
+            "company_id": company.id,
+            "warehouse_id": warehouse.id,
+            "location_id": location.id,
+            "count_type": payload.get("count_type") or "full",
+            "notes": payload.get("notes") or False,
+        }
+        for key, field_name in (
+                ("supplier_id", "supplier_id"),
+                ("department_id", "department_id"),
+                ("product_category_id", "product_category_id"),
+                ("product_id", "product_id"),
+                ("lot_id", "lot_id")):
+            if payload.get(key):
+                vals[field_name] = _int(payload.get(key))
         try:
-            count = request.env["vuma.stock.count"].create({
-                "company_id": warehouse.company_id.id,
-                "warehouse_id": warehouse.id,
-                "location_id": location.id,
-                "count_type": payload.get("count_type") or "full",
-                "notes": payload.get("notes") or False,
-            })
+            Count = request.env["vuma.stock.count"].sudo().with_company(company)
+            count = Count.create(vals)
             count.action_load_quants()
+            count.invalidate_recordset()
         except (UserError, ValidationError) as exc:
             request.env.cr.rollback()
             return _json({"ok": False, "error": str(exc)}, 400)
@@ -510,9 +835,15 @@ class VumaWarehouseApi(http.Controller):
         if not self._can("stocktake"):
             return self._deny("stocktake")
         payload = _payload()
-        count = request.env["vuma.stock.count"].browse(_int(count_id))
-        if not count.exists() or count.state not in ("draft", "counting"):
-            return _json({"ok": False, "error": "Stock take is not open for counting."}, 400)
+        company = self._company()
+        Count = request.env["vuma.stock.count"].sudo().with_company(company)
+        count = Count.browse(_int(count_id))
+        if not count.exists() or count.company_id != company:
+            return _json({"ok": False, "error": "Stock take not found."}, 404)
+        if count.state not in ("draft", "counting", "recount"):
+            return _json({
+                "ok": False,
+                "error": "Stock take is not open for counting."}, 400)
         try:
             for item in payload.get("lines") or []:
                 line = count.line_ids.filtered(
@@ -520,18 +851,68 @@ class VumaWarehouseApi(http.Controller):
                 if not line:
                     continue
                 vals = {}
-                if "counted_qty" in item:
-                    vals["counted_qty"] = max(0.0, _number(item.get("counted_qty")))
-                    vals["is_counted"] = True
-                if "is_counted" in item:
-                    vals["is_counted"] = bool(item.get("is_counted"))
-                if item.get("reason"):
-                    vals["reason"] = item.get("reason")
+                if count.state == "recount" or "recount_qty" in item:
+                    if "recount_qty" in item:
+                        vals["recount_qty"] = max(
+                            0.0, _number(item.get("recount_qty")))
+                        vals["is_recounted"] = bool(
+                            item.get("is_recounted", True))
+                    if "is_recounted" in item:
+                        vals["is_recounted"] = bool(item.get("is_recounted"))
+                if count.state != "recount":
+                    if "counted_qty" in item:
+                        vals["counted_qty"] = max(
+                            0.0, _number(item.get("counted_qty")))
+                        vals["is_counted"] = True
+                    if "is_counted" in item:
+                        vals["is_counted"] = bool(item.get("is_counted"))
+                    if "reason" in item:
+                        vals["reason"] = item.get("reason") or False
                 if vals:
-                    line.write(vals)
+                    line.sudo().write(vals)
+            if count.state == "draft":
+                count.write({"state": "counting"})
             if payload.get("submit"):
-                count.action_submit()
-        except (UserError, ValidationError) as exc:
+                if count.state == "recount":
+                    count.action_submit()
+                else:
+                    count.action_submit_count()
+            count.invalidate_recordset()
+        except (UserError, ValidationError, AccessError) as exc:
+            request.env.cr.rollback()
+            return _json({"ok": False, "error": str(exc)}, 400)
+        return _json({"ok": True, "count": self._count_payload(count, with_lines=True)})
+
+    @http.route("/vuma/mobile/warehouse/stockcounts/<int:count_id>/reset",
+                type="http", auth="public", methods=["POST"], csrf=False)
+    def warehouse_stockcount_reset(self, count_id=None, **kwargs):
+        error = self._auth_error()
+        if error:
+            return error
+        if not self._can("stocktake"):
+            return self._deny("stocktake")
+        company = self._company()
+        Count = request.env["vuma.stock.count"].sudo().with_company(company)
+        count = Count.browse(_int(count_id))
+        if not count.exists() or count.company_id != company:
+            return _json({"ok": False, "error": "Stock take not found."}, 404)
+        if count.state not in ("draft", "counting", "recount"):
+            return _json({
+                "ok": False,
+                "error": "Only an open stock take can be reset."}, 400)
+        try:
+            count.line_ids.sudo().write({
+                "counted_qty": 0.0,
+                "is_counted": False,
+                "reason": False,
+                "recount_qty": 0.0,
+                "is_recounted": False,
+                "counted_by_id": False,
+                "recounted_by_id": False,
+            })
+            count.write({"state": "counting"})
+            count.invalidate_recordset()
+        except (UserError, ValidationError, AccessError) as exc:
             request.env.cr.rollback()
             return _json({"ok": False, "error": str(exc)}, 400)
         return _json({"ok": True, "count": self._count_payload(count, with_lines=True)})
@@ -544,11 +925,18 @@ class VumaWarehouseApi(http.Controller):
             return error
         if not self._can("stocktake"):
             return self._deny("stocktake")
-        count = request.env["vuma.stock.count"].browse(_int(count_id))
-        if not count.exists():
+        if not self._is_manager():
+            return _json({
+                "ok": False,
+                "error": "Only a manager can approve and adjust a stock take."}, 403)
+        company = self._company()
+        count = request.env["vuma.stock.count"].with_company(company).browse(
+            _int(count_id))
+        if not count.exists() or count.company_id != company:
             return _json({"ok": False, "error": "Stock take not found."}, 404)
         try:
-            count.action_approve()
+            count.sudo().action_approve()
+            count.invalidate_recordset()
         except (UserError, ValidationError, AccessError) as exc:
             request.env.cr.rollback()
             return _json({"ok": False, "error": str(exc)}, 400)
@@ -563,19 +951,18 @@ class VumaWarehouseApi(http.Controller):
             return error
         if not self._can("stocktake"):
             return self._deny("stocktake")
-        company_ids = request.env.user.company_ids.ids
-        locations = request.env["stock.location"].sudo().search([
-            ("usage", "=", "internal"),
-            ("company_id", "in", company_ids),
-        ], order="complete_name, id", limit=300)
+        company = self._company()
+        locations = request.env["stock.location"].sudo().with_company(
+            company).search([
+                ("usage", "=", "internal"),
+                ("company_id", "=", company.id),
+            ], order="complete_name, id", limit=300)
         warehouses = request.env["stock.warehouse"].sudo().search([
-            ("company_id", "in", company_ids),
-        ])
+            ("company_id", "=", company.id)])
         lot_stock_ids = set(warehouses.mapped("lot_stock_id").ids)
-        current_company = request.env.company
         ordered = locations.sorted(
             lambda location: (
-                location.company_id != current_company,
+                location.id not in lot_stock_ids,
                 location.complete_name or location.name or "",
             ))
         return _json({"ok": True, "locations": [{
@@ -598,20 +985,23 @@ class VumaWarehouseApi(http.Controller):
         if not self._can("stocktake"):
             return self._deny("stocktake")
         query = (kwargs.get("query") or "").strip()
-        company_ids = request.env.user.company_ids.ids
+        company = self._company()
         domain = [
             ("active", "=", True),
-            ("is_storable", "=", True),
-            "|", ("company_id", "=", False), ("company_id", "in", company_ids),
+            "|", ("company_id", "=", False),
+            ("company_id", "=", company.id),
         ]
+        Product = request.env["product.product"].sudo().with_company(company)
+        if "is_storable" in Product._fields:
+            domain.append(("is_storable", "=", True))
+        else:
+            domain.append(("type", "=", "consu"))
         if query:
             domain = [*domain, "|", "|",
                       ("name", "ilike", query),
                       ("default_code", "ilike", query),
                       ("barcode", "ilike", query)]
-        products = request.env["product.product"].sudo().with_company(
-            request.env.company).search(
-                domain, order="name, id", limit=80)
+        products = Product.search(domain, order="name, id", limit=120)
         return _json({"ok": True, "products": [{
             "id": product.id,
             "name": product.display_name,
@@ -620,7 +1010,65 @@ class VumaWarehouseApi(http.Controller):
             "uom": product.uom_id.name,
             "on_hand": _number(product.qty_available),
             "tracking": product.tracking or "none",
+            "packs": self._pack_rows(product),
         } for product in products]})
+
+    @http.route("/vuma/mobile/warehouse/stock/filters", type="http",
+                auth="public", methods=["GET"], csrf=False)
+    def warehouse_stock_filters(self, **kwargs):
+        error = self._auth_error()
+        if error:
+            return error
+        if not self._can("stocktake"):
+            return self._deny("stocktake")
+        company = self._company()
+        Product = request.env["product.product"].sudo().with_company(company)
+        domain = [
+            ("active", "=", True),
+            "|", ("company_id", "=", False),
+            ("company_id", "=", company.id),
+        ]
+        if "is_storable" in Product._fields:
+            domain.append(("is_storable", "=", True))
+        else:
+            domain.append(("type", "=", "consu"))
+        products = Product.search(domain)
+        templates = products.mapped("product_tmpl_id")
+        supplier_ids = templates.mapped("seller_ids.partner_id").ids
+        suppliers = request.env["res.partner"].sudo().browse(
+            supplier_ids).exists().sorted("name")
+        Department = request.env["vuma.department"].sudo()
+        departments = Department.search([
+            ("active", "=", True),
+            "|", ("company_id", "=", False),
+            ("company_id", "=", company.id),
+        ], order="name")
+        categories = request.env["product.category"].sudo().search(
+            [], order="id", limit=500)
+        lots = request.env["stock.lot"].sudo().with_company(company).search(
+            [("company_id", "=", company.id)], order="name desc, id desc",
+            limit=500)
+        return _json({
+            "ok": True,
+            "suppliers": [{
+                "id": supplier.id, "name": supplier.name,
+            } for supplier in suppliers],
+            "departments": [{
+                "id": department.id, "name": department.name,
+            } for department in departments],
+            "categories": [{
+                "id": category.id,
+                "name": category.name,
+                "complete_name": category.complete_name or category.name,
+                "parent_id": category.parent_id.id or None,
+            } for category in categories],
+            "lots": [{
+                "id": lot.id,
+                "name": lot.name,
+                "product_id": lot.product_id.id or None,
+                "product": lot.product_id.display_name or "",
+            } for lot in lots],
+        })
 
     @http.route("/vuma/mobile/warehouse/stock/capture", type="http",
                 auth="public", methods=["POST"], csrf=False)
@@ -631,9 +1079,10 @@ class VumaWarehouseApi(http.Controller):
         if not self._can("stocktake"):
             return self._deny("stocktake")
         payload = _payload()
-        product = request.env["product.product"].sudo().browse(
-            _int(payload.get("product_id"))).exists()
-        if not product or not product.is_storable:
+        company = self._company()
+        product = request.env["product.product"].sudo().with_company(
+            company).browse(_int(payload.get("product_id"))).exists()
+        if not product or not getattr(product, "is_storable", False):
             return _json({
                 "ok": False,
                 "error": "Choose a stock item to capture stock for.",
@@ -645,8 +1094,7 @@ class VumaWarehouseApi(http.Controller):
                 "ok": False,
                 "error": "Choose a stock location.",
             }, 400)
-        company_ids = set(request.env.user.company_ids.ids)
-        if location.company_id.id not in company_ids:
+        if location.company_id != company:
             return _json({
                 "ok": False,
                 "error": "That stock location belongs to another company.",

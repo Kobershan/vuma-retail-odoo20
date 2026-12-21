@@ -54,8 +54,12 @@ Complete these items once per company. They are configuration rather than code.
 
 ### Procurement and creditors
 - [ ] Load supplier master data, banking details and signed agreements.
+- [ ] Mark each supplier as a Direct Supplier or Buying Group (and capture the group name and membership dates) and capture the credit limit the supplier extends to us.
 - [ ] Confirm PO approval bands and emergency purchase process.
 - [ ] Load rebate agreements and confirm quarterly claim dates.
+- [ ] Load supplier rebate/discount options with percentages, negotiated-through source, negotiation level/contact and validity dates; confirm the late-payment discount policy in Settings → Vuma Retail.
+- [ ] For buying groups, capture each monthly rate as its own valid-from/valid-to option; when a supplier is removed from the group, record the removal date or use Remove From Buying Group so group discounts fall away.
+- [ ] Print a test creditor account reconciliation and purchases-by-supplier-type report.
 - [ ] Test supplier claim, debit note and payment run.
 - [ ] Confirm remittance advice recipients.
 

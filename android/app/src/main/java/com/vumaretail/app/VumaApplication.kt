@@ -16,6 +16,10 @@ class VumaApplication : Application(), ImageLoaderFactory {
         if (container.sessionStore.current.loggedIn) {
             container.scheduler.requestDataSync()
             container.scheduler.requestOrderReplay()
+            if (AppRole.current == AppRole.REPS || AppRole.current == AppRole.DISPATCH) {
+                container.scheduler.schedulePeriodicLocation()
+                container.scheduler.requestLocationPing()
+            }
         }
     }
 

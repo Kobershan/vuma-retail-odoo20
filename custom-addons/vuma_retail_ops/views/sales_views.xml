@@ -8,7 +8,8 @@
         <field name="inherit_id" ref="base.view_partner_form"/>
         <field name="arch" type="xml">
             <xpath expr="//notebook" position="inside">
-                <page string="Vuma Credit &amp; Links" name="vuma_credit">
+                <page string="Vuma Credit &amp; Links" name="vuma_credit"
+                      invisible="not vuma_is_customer">
                     <div class="text-muted mb-3">
                         The credit limit is shared by Trade Rite and Siyaya DC:
                         orders in either company draw on the same limit and the

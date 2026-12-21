@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <template id="report_creditor_reconciliation">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="data" t-value="doc._get_reconciliation_data()"/>
+                <t t-set="company" t-value="doc.company_ids[:1]"/>
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Creditor Account Reconciliation</h2>
+                        <div class="row mt-3 mb-3">
+                            <div class="col-7">
+                                <div><strong>Supplier:</strong> <span t-out="data['partner_name']"/></div>
+                                <div t-if="data['partner_ref']"><strong>Account Ref:</strong> <span t-out="data['partner_ref']"/></div>
+                                <div><strong>Supplier Type:</strong> <span t-out="data['supplier_type_label']"/>
+                                    <span t-if="data['buying_group_name']"> — <span t-out="data['buying_group_name']"/></span>
+                                </div>
+                                <div t-if="data['buying_group_removed_date']">
+                                    <strong>Removed From Buying Group:</strong>
+                                    <span t-out="data['buying_group_removed_date']"/>
+                                    <span t-if="data['buying_group_removal_reason']">
+                                        — <span t-out="data['buying_group_removal_reason']"/>
+                                    </span>
+                                </div>
+                                <div t-if="data['payment_terms']"><strong>Payment Terms:</strong> <span t-out="data['payment_terms']"/></div>
+                                <div t-if="data['supplier_credit_limit']"><strong>Credit Limit With Supplier:</strong>
+                                    <span t-out="'%.2f' % data['supplier_credit_limit']"/></div>
+                            </div>
+                            <div class="col-5 text-end">
+                                <div><strong>Report Date:</strong> <span t-out="data['date_to']"/></div>
+                                <div><strong>Period:</strong> <span t-out="data['date_from']"/> to <span t-out="data['date_to']"/></div>
+                                <div><strong>Companies:</strong> <span t-out="data['company_names']"/></div>
+                                <div><strong>Currency:</strong> <span t-out="data['currency_name']"/></div>
+                            </div>
+                        </div>
+
+                        <h4>Invoices and Outstanding Balance</h4>
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Document</th>
+                                    <th>Type</th>
+                                    <th>Invoice Date</th>
+                                    <th>Due Date</th>
+                                    <th>From / Age</th>
+                                    <th class="text-end">Total</th>
+                                    <th class="text-end">Paid / Applied</th>
+                                    <th class="text-end">Outstanding</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-if="not data['invoices']">
+                                    <td colspan="9" class="text-center text-muted">
+                                        No invoices or credit notes in this period.
+                                    </td>
+                                </tr>
+                                <tr t-foreach="data['invoices']" t-as="line">
+                                    <td>
+                                        <span t-out="line['name']"/>
+                                        <span t-if="line['reference']" class="text-muted"> (<span t-out="line['reference']"/>)</span>
+                                    </td>
+                                    <td><span t-out="line['type_label']"/></td>
+                                    <td><span t-out="line['invoice_date']"/></td>
+                                    <td><span t-out="line['due_date'] or ''"/></td>
+                                    <td><span t-out="line['age_label']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['total']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['paid']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['outstanding']"/></td>
+                                    <td><span t-out="line['status']"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4>Payments Made</h4>
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Payment</th>
+                                    <th>Reference</th>
+                                    <th>Journal</th>
+                                    <th class="text-end">Amount</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-if="not data['payments']">
+                                    <td colspan="6" class="text-center text-muted">
+                                        No payments recorded in this period.
+                                    </td>
+                                </tr>
+                                <tr t-foreach="data['payments']" t-as="payment">
+                                    <td><span t-out="payment['date']"/></td>
+                                    <td><span t-out="payment['name']"/></td>
+                                    <td><span t-out="payment['reference']"/></td>
+                                    <td><span t-out="payment['journal']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % payment['amount']"/></td>
+                                    <td><span t-out="payment['state']"/></td>
+                                </tr>
+                                <tr t-if="data['payments']" class="fw-bold">
+                                    <td colspan="4"><strong>Total payments</strong></td>
+                                    <td class="text-end"><strong t-out="'%.2f' % data['total_payments']"/></td>
+                                    <td/>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4>Rebates &amp; Discounts</h4>
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Negotiated Through</th>
+                                    <th>Type</th>
+                                    <th>Valid From</th>
+                                    <th>Valid To</th>
+                                    <th class="text-end">Rate %</th>
+                                    <th>Applies To</th>
+                                    <th class="text-end">Base</th>
+                                    <th class="text-end">Discount</th>
+                                    <th class="text-end">Revoked</th>
+                                    <th class="text-end">Fell Away</th>
+                                    <th>Late Policy / Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-if="not data['discounts']">
+                                    <td colspan="12" class="text-center text-muted">
+                                        No supplier rebates or discounts configured.
+                                    </td>
+                                </tr>
+                                <tr t-foreach="data['discounts']" t-as="discount">
+                                    <td>
+                                        <span t-out="discount['name']"/>
+                                        <div t-if="discount['negotiated_with']" class="small text-muted">
+                                            <span t-out="discount['negotiation_level']"/>:
+                                            <span t-out="discount['negotiated_with']"/>
+                                        </div>
+                                    </td>
+                                    <td><span t-out="discount['source_label']"/></td>
+                                    <td><span t-out="discount['type_label']"/></td>
+                                    <td><span t-out="discount['date_start'] or ''"/></td>
+                                    <td><span t-out="discount['date_end'] or ''"/></td>
+                                    <td class="text-end"><span t-out="'%.3f' % discount['rate_percent']"/></td>
+                                    <td><span t-out="discount['applies_to']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % discount['base_amount']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % discount['discount_amount']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % discount['revoked_amount']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % discount['fallen_away_amount']"/></td>
+                                    <td>
+                                        <span t-out="discount['late_policy']"/>
+                                        <span> — <em t-out="discount['status']"/></span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <div class="row mt-4">
+                            <div class="col-6">
+                                <p t-if="data['credit_terms_note']">
+                                    <strong>Notes:</strong> <span t-out="data['credit_terms_note']"/>
+                                </p>
+                            </div>
+                            <div class="col-6">
+                                <table class="table table-sm">
+                                    <tr>
+                                        <td>Total outstanding (payable)</td>
+                                        <td class="text-end"><span t-out="'%.2f' % data['total_outstanding']"/></td>
+                                    </tr>
+                                    <tr class="fw-bold">
+                                        <td>Total amount to pay without consideration of discounts</td>
+                                        <td class="text-end"><strong t-out="'%.2f' % data['total_without_discount']"></strong></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Discounts applied</td>
+                                        <td class="text-end"><span t-out="'%.2f' % data['total_discounts']"/></td>
+                                    </tr>
+                                    <tr t-if="data['total_revoked_discounts']">
+                                        <td>Discounts revoked due to late payment</td>
+                                        <td class="text-end"><span t-out="'%.2f' % data['total_revoked_discounts']"/></td>
+                                    </tr>
+                                    <tr t-if="data['total_fallen_away_discounts']">
+                                        <td>Discounts fallen away after removal from buying group</td>
+                                        <td class="text-end"><span t-out="'%.2f' % data['total_fallen_away_discounts']"/></td>
+                                    </tr>
+                                    <tr class="fw-bold">
+                                        <td>Total amount to pay considering discounts</td>
+                                        <td class="text-end"><strong t-out="'%.2f' % data['total_with_discounts']"></strong></td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <template id="report_supplier_purchases">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="data" t-value="doc._get_report_data()"/>
+                <t t-set="company" t-value="doc.company_ids[:1]"/>
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Purchases by Supplier Type</h2>
+                        <div class="row mt-3 mb-3">
+                            <div class="col-7">
+                                <div><strong>Period:</strong> <span t-out="data['date_from']"/> to <span t-out="data['date_to']"/></div>
+                                <div><strong>Companies:</strong> <span t-out="data['company_names']"/></div>
+                                <div><strong>Filter:</strong> <span t-out="data['supplier_type_label']"/></div>
+                            </div>
+                            <div class="col-5 text-end">
+                                <div><strong>Currency:</strong> <span t-out="data['currency_name']"/></div>
+                            </div>
+                        </div>
+
+                        <h4>Summary</h4>
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Supplier Category</th>
+                                    <th class="text-end">Suppliers</th>
+                                    <th class="text-end">Bills</th>
+                                    <th class="text-end">Purchases Excl VAT</th>
+                                    <th class="text-end">Purchases Incl VAT</th>
+                                    <th class="text-end">Rebates Accrued</th>
+                                    <th class="text-end">Rebates Claimed</th>
+                                    <th class="text-end">Rebates Settled</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Direct Suppliers</td>
+                                    <td class="text-end"><span t-out="data['totals']['direct']['supplier_count']"/></td>
+                                    <td class="text-end"><span t-out="data['totals']['direct']['bill_count']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['purchases_untaxed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['purchases_total']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['rebate_accrued']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['rebate_claimed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['rebate_settled']"/></td>
+                                </tr>
+                                <tr>
+                                    <td>Buying Groups</td>
+                                    <td class="text-end"><span t-out="data['totals']['buying_group']['supplier_count']"/></td>
+                                    <td class="text-end"><span t-out="data['totals']['buying_group']['bill_count']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['purchases_untaxed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['purchases_total']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['rebate_accrued']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['rebate_claimed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['rebate_settled']"/></td>
+                                </tr>
+                                <tr class="fw-bold">
+                                    <td>Total</td>
+                                    <td class="text-end"><span t-out="data['totals']['all']['supplier_count']"/></td>
+                                    <td class="text-end"><span t-out="data['totals']['all']['bill_count']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['all']['purchases_untaxed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['all']['purchases_total']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['all']['rebate_accrued']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['all']['rebate_claimed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['all']['rebate_settled']"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4>Direct Suppliers</h4>
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Supplier</th>
+                                    <th>Company</th>
+                                    <th class="text-end">Bills</th>
+                                    <th class="text-end">Purchases Excl VAT</th>
+                                    <th class="text-end">Purchases Incl VAT</th>
+                                    <th>Configured Rebates / Discounts</th>
+                                    <th class="text-end">Accrued</th>
+                                    <th class="text-end">Claimed</th>
+                                    <th class="text-end">Settled</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-if="not data['direct_lines']">
+                                    <td colspan="9" class="text-center text-muted">No direct supplier purchases in this period.</td>
+                                </tr>
+                                <tr t-foreach="data['direct_lines']" t-as="line">
+                                    <td><span t-out="line['partner_name']"/></td>
+                                    <td><span t-out="line['company_name']"/></td>
+                                    <td class="text-end"><span t-out="line['bill_count']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['purchases_untaxed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['purchases_total']"/></td>
+                                    <td><span t-out="line['discount_summary']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['rebate_accrued']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['rebate_claimed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['rebate_settled']"/></td>
+                                </tr>
+                                <tr t-if="data['direct_lines']" class="fw-bold">
+                                    <td colspan="2">Total Direct Suppliers</td>
+                                    <td class="text-end"><span t-out="data['totals']['direct']['bill_count']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['purchases_untaxed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['purchases_total']"/></td>
+                                    <td/>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['rebate_accrued']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['rebate_claimed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['direct']['rebate_settled']"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h4>Buying Groups</h4>
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Supplier</th>
+                                    <th>Buying Group</th>
+                                    <th>Company</th>
+                                    <th class="text-end">Bills</th>
+                                    <th class="text-end">Purchases Excl VAT</th>
+                                    <th class="text-end">Purchases Incl VAT</th>
+                                    <th>Configured Rebates / Discounts</th>
+                                    <th class="text-end">Accrued</th>
+                                    <th class="text-end">Claimed</th>
+                                    <th class="text-end">Settled</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-if="not data['buying_group_lines']">
+                                    <td colspan="10" class="text-center text-muted">No buying group purchases in this period.</td>
+                                </tr>
+                                <tr t-foreach="data['buying_group_lines']" t-as="line">
+                                    <td><span t-out="line['partner_name']"/></td>
+                                    <td><span t-out="line['buying_group_name']"/></td>
+                                    <td><span t-out="line['company_name']"/></td>
+                                    <td class="text-end"><span t-out="line['bill_count']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['purchases_untaxed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['purchases_total']"/></td>
+                                    <td><span t-out="line['discount_summary']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['rebate_accrued']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['rebate_claimed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % line['rebate_settled']"/></td>
+                                </tr>
+                                <tr t-if="data['buying_group_lines']" class="fw-bold">
+                                    <td colspan="3">Total Buying Groups</td>
+                                    <td class="text-end"><span t-out="data['totals']['buying_group']['bill_count']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['purchases_untaxed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['purchases_total']"/></td>
+                                    <td/>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['rebate_accrued']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['rebate_claimed']"/></td>
+                                    <td class="text-end"><span t-out="'%.2f' % data['totals']['buying_group']['rebate_settled']"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+</odoo>

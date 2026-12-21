@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vumaretail.app.data.api.SessionInfo
 import com.vumaretail.app.ui.components.CompanyScopeSelector
+import com.vumaretail.app.ui.components.CreditSummary
 import com.vumaretail.app.ui.components.CustomerRow
 import com.vumaretail.app.ui.components.EmptyState
 import com.vumaretail.app.ui.components.KeyValue
@@ -121,6 +122,17 @@ fun CartScreen(
                         OutlinedButton(onClick = { pickerOpen = true }) {
                             Text(if (customer == null) "Choose" else "Change")
                         }
+                    }
+                    if (customer != null) {
+                        Spacer(Modifier.height(8.dp))
+                        CreditSummary(
+                            creditLimit = customer?.creditLimit ?: 0.0,
+                            balance = customer?.balance ?: 0.0,
+                            symbol = symbol,
+                            decimals = decimals,
+                            position = position,
+                            accountEstimate = accountTotal,
+                        )
                     }
                     if (priceLists.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))

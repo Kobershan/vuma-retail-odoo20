@@ -266,6 +266,124 @@ class ModelsTest {
     }
 
     @Test
+    fun `warehouse bootstrap parses company selection and permissions`() {
+        val response = VumaJson.decodeFromString<com.vumaretail.app.data.WarehouseBootstrapResponse>(
+            """{"ok":true,"permissions":{"receiving":true,"picking":false,"dispatch":false,"stocktake":true},"companies":[{"id":1,"name":"Trade Rite"},{"id":2,"name":"Siyaya DC"}],"current_company_id":2,"can_approve_stocktake":false}""",
+        )
+        assertTrue(response.permissions.stocktake)
+        assertEquals(2, response.companies.size)
+        assertEquals(2L, response.currentCompanyId)
+        assertTrue(!response.canApproveStocktake)
+    }
+
+    @Test
+    fun `blind stock count lines parse pack sizes and no system quantities`() {
+        val response = VumaJson.decodeFromString<com.vumaretail.app.data.StockCountsResponse>(
+            """{"ok":true,"counts":[{"id":7,"name":"SC/0001","state":"counting","company_id":1,"company_name":"Trade Rite","lines":[{"id":11,"product_id":421,"template_id":42,"template_name":"Coke","product":"Coke (6 Pack)","barcode":"6001","pack_name":"6 Pack","units_per_pack":6.0,"counted_qty":0.0,"is_counted":false,"needs_recount":false,"uom":"Units"}]}]}""",
+        )
+        val line = response.counts.single().lines.single()
+        assertEquals("6 Pack", line.packName)
+        assertEquals(6.0, line.unitsPerPack, 0.0)
+        assertEquals(0.0, line.systemQty, 0.0)
+    }
+
+    @Test
+    fun `receiving submit request encodes snake case`() {
+        val request = com.vumaretail.app.data.ReceivingSubmitRequest(
+            lines = listOf(
+                com.vumaretail.app.data.ReceivingSubmitLine(
+                    moveId = 9,
+                    receivedQty = 9.0,
+                    damagedQty = 0.0,
+                    shortQty = 1.0,
+                    reason = "Short delivered",
+                    photos = listOf(com.vumaretail.app.data.PhotoUpload("short.jpg", "abc")),
+                ),
+            ),
+        )
+        val encoded = VumaJson.encodeToString(request)
+        assertTrue(encoded.contains("\"move_id\":9"))
+        assertTrue(encoded.contains("\"received_qty\":9.0"))
+        assertTrue(encoded.contains("\"short_qty\":1.0"))
+        assertTrue(encoded.contains("\"create_return\":true"))
+    }
+
+    @Test
+    fun `available credit deducts balance and can go over limit`() {
+        assertEquals(3750.0, com.vumaretail.app.data.availableCredit(5000.0, 1250.0) ?: 0.0, 0.0)
+        assertEquals(-500.0, com.vumaretail.app.data.availableCredit(1000.0, 1500.0) ?: 0.0, 0.0)
+        assertTrue(com.vumaretail.app.data.availableCredit(0.0, 1500.0) == null)
+        assertEquals(
+            500.0,
+            com.vumaretail.app.data.overCreditAmount(4500.0, 4000.0),
+            0.0,
+        )
+        assertEquals(
+            0.0,
+            com.vumaretail.app.data.overCreditAmount(3000.0, 4000.0),
+            0.0,
+        )
+    }
+
+    @Test
+    fun `routes response parses ordered stops and coordinates`() {
+        val response = VumaJson.decodeFromString<com.vumaretail.app.data.RoutesResponse>(
+            """{"ok":true,"routes":[{"kind":"plan","id":5,"plan_id":5,"name":"RT/2026/00001","date":"2026-12-19","state":"in_progress","role":"rep","user_name":"Rep One","vehicle":"VAN-1","total_stops":2,"completed_stops":1,"current_stop_index":2,"stops":[{"id":11,"sequence":1,"customer":"Corner Cafe","address":"1 Main Rd, Pretoria","contact_name":"Jane","contact_phone":"0123","latitude":-25.7,"longitude":28.2,"state":"completed"},{"id":12,"sequence":2,"customer":"Lead Co","address":"2 Church St","state":"pending"}]}]}""",
+        )
+        val route = response.routes.single()
+        assertEquals("plan", route.kind)
+        assertEquals(2, route.stops.size)
+        assertEquals("Corner Cafe", route.stops.first().customer)
+        assertEquals(2, route.currentStopIndex)
+    }
+
+    @Test
+    fun `order payload carries quick lead details`() {
+        val payload = com.vumaretail.app.data.OrderPayload(
+            clientUuid = "order-1",
+            partnerId = -123,
+            companyId = 1,
+            priceListId = 2,
+            lines = listOf(com.vumaretail.app.data.OrderLinePayload(productId = 421, quantity = 1.0)),
+            lead = com.vumaretail.app.data.LeadPayload(
+                clientUuid = "lead-1",
+                name = "Jane Lead",
+                companyName = "Lead Traders",
+                phone = "0123456789",
+                street = "1 Main Road",
+                city = "Pretoria",
+                deliveryContact = "Jane",
+                deliveryPhone = "0123456789",
+            ),
+        )
+        val encoded = VumaJson.encodeToString(payload)
+        assertTrue(encoded.contains("\"lead\":"))
+        assertTrue(encoded.contains("\"client_uuid\":\"lead-1\""))
+        assertTrue(encoded.contains("\"company_name\":\"Lead Traders\""))
+        assertTrue(encoded.contains("\"delivery_contact\":\"Jane\""))
+    }
+
+    @Test
+    fun `office route plan payloads and tracker parse`() {
+        val plans = VumaJson.decodeFromString<com.vumaretail.app.data.OfficeRoutePlansResponse>(
+            """{"ok":true,"plans":[{"kind":"plan","id":5,"plan_id":5,"name":"RT/2026/00001","date":"2026-12-21","state":"planned","user_id":9,"user_name":"Rep One","role":"rep","vehicle":"VAN-1","total_stops":1,"completed_stops":0,"stops":[{"id":11,"sequence":10,"partner_id":42,"customer":"Corner Cafe","address":"1 Main Rd","contact_name":"Jane","contact_phone":"0123","state":"pending"}]}],"staff":[{"id":9,"name":"Rep One","login":"rep1","role":"rep"}]}""",
+        )
+        assertTrue(plans.ok)
+        assertEquals("RT/2026/00001", plans.plans.single().name)
+        assertEquals(9L, plans.plans.single().userId)
+        assertEquals("Rep One", plans.staff.single().name)
+
+        val snapshot = VumaJson.decodeFromString<com.vumaretail.app.data.TrackerSnapshotResponse>(
+            """{"ok":true,"generated_at":"2026-12-21T10:00:00","users":[{"id":9,"name":"Rep One","role":"rep","role_label":"Sales Representative","vehicle":"VAN-1","latitude":-26.2,"longitude":28.0,"has_location":true,"accuracy":5.0,"last_seen":"2026-12-21T10:00:00","age_minutes":2.5,"route":{"kind":"plan","id":5,"name":"RT/2026/00001","state":"planned","stops":[]}}]}""",
+        )
+        assertTrue(snapshot.ok)
+        val user = snapshot.users.single()
+        assertTrue(user.hasLocation)
+        assertEquals(2.5, user.ageMinutes ?: 0.0, 0.0)
+        assertEquals("RT/2026/00001", user.route?.name)
+    }
+
+    @Test
     fun `lock password must match exactly`() {
         assertTrue(com.vumaretail.app.data.api.SessionStore.canUnlock("1234", "1234"))
         assertTrue(!com.vumaretail.app.data.api.SessionStore.canUnlock("1234", "0000"))

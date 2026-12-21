@@ -115,4 +115,20 @@
         <field name="binding_type">report</field>
     </record>
 
+    <record id="action_report_creditor_reconciliation" model="ir.actions.report">
+        <field name="name">Creditor Account Reconciliation</field>
+        <field name="model">vuma.creditor.reconciliation.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vuma_retail_ops.report_creditor_reconciliation</field>
+        <field name="print_report_name">'Creditor Reconciliation - %s' % (object.partner_id.name or 'Supplier')</field>
+    </record>
+
+    <record id="action_report_supplier_purchases" model="ir.actions.report">
+        <field name="name">Supplier Purchases by Type</field>
+        <field name="model">vuma.supplier.purchase.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">vuma_retail_ops.report_supplier_purchases</field>
+        <field name="print_report_name">'Supplier Purchases - %s to %s' % (object.date_from, object.date_to)</field>
+    </record>
+
 </odoo>

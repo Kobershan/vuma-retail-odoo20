@@ -1,6 +1,7 @@
 package com.vumaretail.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -58,6 +60,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +96,7 @@ object Routes {
     const val Orders = "orders"
     const val Cash = "cash"
     const val StockTake = "stocktake"
+    const val Route = "route"
     const val Settings = "settings"
     const val Web = "web"
     const val Product = "product"
@@ -111,6 +119,7 @@ private val destinations = listOf(
     Destination(Routes.Cart, "Cart", Icons.Default.ShoppingCart),
     Destination(Routes.Orders, "Orders", Icons.AutoMirrored.Filled.List),
     Destination(Routes.Cash, "Cash", Icons.Default.Payments),
+    Destination(Routes.Route, "Route", Icons.Default.Map, compact = false),
     Destination(Routes.Settings, "Settings", Icons.Default.Settings, compact = false),
     Destination(Routes.Web, "Web app", Icons.Default.Language, compact = false),
 )
@@ -122,10 +131,40 @@ private fun isDestination(route: String?, destination: Destination): Boolean =
 fun VumaApp(vm: AppViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
     val session by vm.session.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     LaunchedEffect(vm) {
         vm.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    // While the driver or rep app is open, send the last known position every
+    // two minutes so the back-office vehicle tracker can see who is where.
+    LaunchedEffect(session.loggedIn, session.apiBase) {
+        if (!session.loggedIn) return@LaunchedEffect
+        if (AppRole.current != AppRole.REPS && AppRole.current != AppRole.DISPATCH) {
+            return@LaunchedEffect
+        }
+        while (true) {
+            val fine = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarse = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (fine || coarse) {
+                val location = currentLastKnownLocation(context)
+                if (location != null && session.apiBase.isNotBlank()) {
+                    vm.shareLocation(
+                        latitude = location.latitude,
+                        longitude = location.longitude,
+                        accuracy = location.accuracy.toDouble(),
+                        silent = true,
+                    )
+                }
+            }
+            delay(120_000)
         }
     }
 
@@ -171,6 +210,7 @@ private fun WarehouseRoleApp(
     snackbarHostState: SnackbarHostState,
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
+    var showRoute by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -178,8 +218,11 @@ private fun WarehouseRoleApp(
             TopAppBar(
                 title = {
                     Column {
-                        Text(AppRole.title, style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (showRoute) "My route" else AppRole.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         Text(
                             session.userName.ifBlank { session.userLogin } + " · " + session.companyName,
                             style = MaterialTheme.typography.bodySmall,
@@ -191,6 +234,14 @@ private fun WarehouseRoleApp(
                     containerColor = MaterialTheme.colorScheme.surface,
                 ),
                 actions = {
+                    if (AppRole.current == AppRole.DISPATCH) {
+                        IconButton(onClick = { showRoute = !showRoute }) {
+                            Icon(
+                                Icons.Default.Map,
+                                contentDescription = if (showRoute) "Back to deliveries" else "My route",
+                            )
+                        }
+                    }
                     IconButton(onClick = { confirmLogout = true }) {
                         Icon(Icons.Default.Logout, contentDescription = "Log out")
                     }
@@ -199,11 +250,15 @@ private fun WarehouseRoleApp(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            WarehouseScreen(
-                vm = vm,
-                session = session,
-                allowedTabs = AppRole.warehouseTabs,
-            )
+            if (showRoute && AppRole.current == AppRole.DISPATCH) {
+                RouteScreen(vm = vm, session = session)
+            } else {
+                WarehouseScreen(
+                    vm = vm,
+                    session = session,
+                    allowedTabs = AppRole.warehouseTabs,
+                )
+            }
         }
     }
     if (confirmLogout) {
@@ -224,6 +279,8 @@ private fun WarehouseRoleApp(
 private enum class OfficeTab(val label: String) {
     Dashboard("Dashboard"),
     Stock("Stock"),
+    Routes("Routes"),
+    Tracker("Tracker"),
     Vuma("Vuma"),
 }
 
@@ -257,6 +314,7 @@ private fun OfficeApp(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -276,6 +334,8 @@ private fun OfficeApp(
                         initialUrl = session.officeUrl,
                     )
                     OfficeTab.Stock -> OfficeStockScreen(vm = vm, session = session)
+                    OfficeTab.Routes -> OfficeRoutePlannerScreen(vm = vm, session = session)
+                    OfficeTab.Tracker -> OfficeVehicleTrackerScreen(vm = vm, session = session)
                     OfficeTab.Vuma -> WebScreen(
                         vm = vm,
                         session = session,
@@ -525,6 +585,13 @@ private fun AppNavHost(
                 vm = vm,
                 expanded = expanded,
                 onOpenCustomer = { id -> navController.navigate(Routes.customer(id)) },
+                onQuickLead = { id ->
+                    vm.selectCustomer(id)
+                    navController.navigate(Routes.Catalogue) {
+                        popUpTo(Routes.Customers)
+                        launchSingleTop = true
+                    }
+                },
             )
         }
         composable(
@@ -575,6 +642,9 @@ private fun AppNavHost(
         }
         composable(Routes.StockTake) {
             WarehouseScreen(vm = vm, session = session, allowedTabs = setOf("stocktake"))
+        }
+        composable(Routes.Route) {
+            RouteScreen(vm = vm, session = session)
         }
         composable(Routes.Settings) {
             SettingsScreen(vm = vm, session = session)

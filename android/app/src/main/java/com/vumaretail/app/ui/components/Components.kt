@@ -52,15 +52,18 @@ import coil.compose.AsyncImage
 import com.vumaretail.app.data.CustomerDto
 import com.vumaretail.app.data.ProductDto
 import com.vumaretail.app.data.api.SessionInfo
+import com.vumaretail.app.data.availableCredit
 import com.vumaretail.app.data.db.CompanyEntity
 import com.vumaretail.app.data.db.CustomerEntity
 import com.vumaretail.app.data.db.ProductEntity
+import com.vumaretail.app.data.overCreditAmount
 import com.vumaretail.app.data.priceFor
 import com.vumaretail.app.data.stockForScope
 import com.vumaretail.app.data.toCustomerDto
 import com.vumaretail.app.data.toProductDto
 import com.vumaretail.app.ui.theme.VumaGreen
 import com.vumaretail.app.ui.theme.VumaNavy
+import com.vumaretail.app.ui.theme.VumaOrange
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -514,6 +517,10 @@ fun ProductGridCard(
     showPaymentActions: Boolean = false,
     onAddAccount: (() -> Unit)? = null,
     onAddCash: (() -> Unit)? = null,
+    accountQuantity: Double = 0.0,
+    cashQuantity: Double = 0.0,
+    onChangeAccountQuantity: ((Double) -> Unit)? = null,
+    onChangeCashQuantity: ((Double) -> Unit)? = null,
 ) {
     val product = remember(entity.id, entity.payload) { entity.toProductDto() }
     val price = remember(product?.id, priceListId) {
@@ -528,6 +535,8 @@ fun ProductGridCard(
     val stock = remember(product?.id, companyScope) {
         product?.stockForScope(companyScope) ?: 0.0
     }
+    val hasCashPriceList = cashPriceListId != null &&
+        cashPriceListId != (accountPriceListId ?: priceListId)
     Card(
         modifier = modifier.fillMaxWidth(),
         onClick = onClick,
@@ -581,9 +590,7 @@ fun ProductGridCard(
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    if (cashPriceListId != null &&
-                        cashPriceListId != (accountPriceListId ?: priceListId)
-                    ) {
+                    if (hasCashPriceList) {
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = "Cash / COD",
@@ -610,10 +617,7 @@ fun ProductGridCard(
                         symbol,
                         decimals,
                         currencyPosition,
-                    )}" + if (cashPriceListId != null &&
-                        codPrice != null &&
-                        cashPriceListId != (accountPriceListId ?: priceListId)
-                    ) {
+                    )}" + if (hasCashPriceList && codPrice != null) {
                         " · cash ex VAT ${formatMoney(
                             codPrice.priceExVat, symbol, decimals, currencyPosition,
                         )}"
@@ -627,36 +631,209 @@ fun ProductGridCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 StockLabel(stock)
-                if (showPaymentActions && onAddAccount != null && onAddCash != null) {
+                if (showPaymentActions) {
                     Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = onAddAccount,
+                    if (onChangeAccountQuantity != null) {
+                        CustomerQuantityRow(
+                            label = "Account",
+                            quantity = accountQuantity,
                             enabled = session.canOrder,
-                            modifier = Modifier.weight(1f),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                horizontal = 4.dp, vertical = 6.dp,
-                            ),
-                        ) {
-                            Text("Account", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                            onQuantityChange = onChangeAccountQuantity,
+                        )
+                        if (hasCashPriceList && onChangeCashQuantity != null) {
+                            Spacer(Modifier.height(4.dp))
+                            CustomerQuantityRow(
+                                label = "Cash / COD",
+                                quantity = cashQuantity,
+                                enabled = session.canOrder,
+                                onQuantityChange = onChangeCashQuantity,
+                            )
                         }
-                        Button(
-                            onClick = onAddCash,
-                            enabled = session.canOrder,
-                            modifier = Modifier.weight(1f),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                horizontal = 4.dp, vertical = 6.dp,
-                            ),
+                    } else if (onAddAccount != null && onAddCash != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text("Cash", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                            OutlinedButton(
+                                onClick = onAddAccount,
+                                enabled = session.canOrder,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                    horizontal = 4.dp, vertical = 6.dp,
+                                ),
+                            ) {
+                                Text("Account", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                            }
+                            Button(
+                                onClick = onAddCash,
+                                enabled = session.canOrder,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                    horizontal = 4.dp, vertical = 6.dp,
+                                ),
+                            ) {
+                                Text("Cash", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CustomerQuantityRow(
+    label: String,
+    quantity: Double,
+    enabled: Boolean,
+    onQuantityChange: (Double) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton(
+                onClick = { onQuantityChange((quantity - 1.0).coerceAtLeast(0.0)) },
+                enabled = enabled && quantity > 0.0,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    Icons.Default.Remove,
+                    contentDescription = "Decrease $label quantity",
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = formatQuantity(quantity),
+                modifier = Modifier.padding(horizontal = 6.dp),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            FilledTonalIconButton(
+                onClick = { onQuantityChange(quantity + 1.0) },
+                enabled = enabled,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "Increase $label quantity",
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Credit limit, available credit and balance. When an on-account estimate is
+ * passed, it warns if the estimate is over the limit but never blocks the
+ * quote: the customer can pay the difference.
+ */
+@Composable
+fun CreditSummary(
+    creditLimit: Double,
+    balance: Double,
+    symbol: String,
+    decimals: Int,
+    position: String,
+    modifier: Modifier = Modifier,
+    accountEstimate: Double? = null,
+) {
+    val available = availableCredit(creditLimit, balance)
+    val over = overCreditAmount(accountEstimate ?: 0.0, available)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        CreditSummaryLine(
+            label = "Credit limit",
+            value = if (creditLimit > 0.0) {
+                formatMoney(creditLimit, symbol, decimals, position)
+            } else {
+                "Not set"
+            },
+        )
+        CreditSummaryLine(
+            label = "Available credit",
+            value = when {
+                available == null -> "No limit set"
+                available < 0.0 -> "Over by ${formatMoney(-available, symbol, decimals, position)}"
+                else -> formatMoney(available, symbol, decimals, position)
+            },
+            valueColor = when {
+                available == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                available < 0.0 -> MaterialTheme.colorScheme.error
+                else -> VumaGreen
+            },
+        )
+        CreditSummaryLine(
+            label = "Outstanding balance",
+            value = formatMoney(balance, symbol, decimals, position),
+        )
+        if (accountEstimate != null && available != null) {
+            Spacer(Modifier.height(2.dp))
+            if (over > 0.0) {
+                val text = if (accountEstimate > 0.0) {
+                    "On-account estimate is ${formatMoney(over, symbol, decimals, position)} " +
+                        "above available credit. You can still save or quote it — the customer " +
+                        "can pay the difference."
+                } else {
+                    "Customer is already ${formatMoney(over, symbol, decimals, position)} over " +
+                        "available credit. You can still save or quote this estimate."
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VumaOrange,
+                    fontWeight = FontWeight.Medium,
+                )
+            } else {
+                Text(
+                    text = "Within available credit",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VumaGreen,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreditSummaryLine(
+    label: String,
+    value: String,
+    valueColor: Color = Color.Unspecified,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = if (valueColor == Color.Unspecified) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                valueColor
+            },
+        )
     }
 }
 
@@ -745,6 +922,24 @@ fun CustomerRow(
                         )
                     }
                 }
+            }
+            if (entity.creditLimit > 0.0) {
+                val available = availableCredit(entity.creditLimit, entity.balance)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (available != null && available < 0.0) {
+                        "Over credit limit ${formatMoney(-available)}"
+                    } else {
+                        "Available credit ${formatMoney(available ?: 0.0)}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (available != null && available < 0.0) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        VumaGreen
+                    },
+                    fontWeight = FontWeight.Medium,
+                )
             }
             if (entity.priceListName.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))

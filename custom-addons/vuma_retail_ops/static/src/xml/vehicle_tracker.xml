@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+<t t-name="vuma_retail_ops.VehicleTracker">
+  <div class="o_vuma_tracker">
+    <header class="o_vt_header">
+      <div>
+        <h1>Vehicle Tracker</h1>
+        <p>Live driver and representative positions, vehicles and routes. Updates every 30 seconds.</p>
+      </div>
+      <div class="o_vt_header_actions">
+        <span t-if="state.refreshing" class="o_vt_muted">
+          <i class="fa fa-circle-o-notch fa-spin"/> Refreshing…
+        </span>
+        <button class="btn btn-secondary" t-on-click="() => this.load()">
+          <i class="fa fa-refresh"/> Refresh
+        </button>
+      </div>
+    </header>
+
+    <div t-if="state.loading" class="o_vt_empty">Loading live positions…</div>
+    <div t-elif="state.error" class="o_vt_empty text-danger" t-out="state.error"/>
+
+    <div t-else="" class="o_vt_layout">
+      <aside class="o_vt_sidebar">
+        <div class="o_vt_stats">
+          <div><strong t-out="locatedCount"/> located</div>
+          <div><strong t-out="users.length"/> on active routes</div>
+        </div>
+        <div t-if="!users.length" class="o_vt_empty">
+          No drivers or representatives have an active route or location ping yet.
+        </div>
+        <div t-foreach="users" t-as="user" t-key="user.id"
+             t-attf-class="o_vt_card {{ state.selectedUserId === user.id ? 'o_vt_card--active' : '' }}"
+             t-on-click="() => this.selectUser(user.id)">
+          <div class="o_vt_card_head">
+            <div>
+              <strong t-out="user.name"/>
+              <div class="o_vt_small" t-out="user.login"/>
+            </div>
+            <span t-attf-class="o_vt_badge {{ user.role === 'driver' ? 'o_vt_badge--driver' : 'o_vt_badge--rep' }}"
+                  t-out="user.role_label"/>
+          </div>
+          <div class="o_vt_card_meta">
+            <span t-if="this.isRecent(user)" class="o_vt_live">
+              <i class="fa fa-circle"/> Live
+            </span>
+            <span t-else="" t-out="this.formatAge(user)"/>
+            <span t-if="user.vehicle">
+              <i class="fa fa-truck"/> <t t-out="user.vehicle"/>
+            </span>
+          </div>
+          <div class="o_vt_card_route" t-if="user.route">
+            <i class="fa fa-road"/> <t t-out="user.route.name"/>
+            <span> · <t t-out="user.route.completed_stops"/>/<t t-out="user.route.total_stops"/> stops</span>
+          </div>
+          <div class="o_vt_card_loc">
+            <t t-if="user.has_location">
+              <i class="fa fa-map-marker"/>
+              <t t-out="this.formatCoord(user.latitude)"/>, <t t-out="this.formatCoord(user.longitude)"/>
+            </t>
+            <t t-else="">No GPS position yet</t>
+          </div>
+        </div>
+      </aside>
+
+      <main class="o_vt_detail">
+        <t t-if="this.selectedUser">
+          <header class="o_vt_detail_head">
+            <div>
+              <h2 t-out="this.selectedUser.name"/>
+              <p>
+                <span t-out="this.selectedUser.role_label"/>
+                <span t-if="this.selectedUser.vehicle">
+                  · Vehicle <t t-out="this.selectedUser.vehicle"/>
+                </span>
+              </p>
+            </div>
+            <div class="o_vt_detail_meta">
+              <div>
+                <span class="o_vt_label">Latitude</span>
+                <strong t-out="this.formatCoord(this.selectedUser.latitude)"/>
+              </div>
+              <div>
+                <span class="o_vt_label">Longitude</span>
+                <strong t-out="this.formatCoord(this.selectedUser.longitude)"/>
+              </div>
+              <div>
+                <span class="o_vt_label">Accuracy</span>
+                <strong t-out="this.selectedUser.accuracy"/> m
+              </div>
+              <div>
+                <span class="o_vt_label">Last update</span>
+                <strong t-out="this.formatTime(this.selectedUser.last_seen)"/>
+              </div>
+            </div>
+          </header>
+
+          <div class="o_vt_actions">
+            <a t-if="this.selectedUser.has_location"
+               class="btn btn-primary"
+               t-att-href="this.mapLink(this.selectedUser)"
+               target="_blank" rel="noopener">
+              <i class="fa fa-external-link"/> Open map
+            </a>
+            <span class="o_vt_muted" t-out="this.formatAge(this.selectedUser)"/>
+          </div>
+
+          <div class="o_vt_map_wrap">
+            <iframe t-if="this.mapUrl" class="o_vt_map"
+                    t-att-src="this.mapUrl" title="Live vehicle map"/>
+            <div t-else="" class="o_vt_empty">
+              No GPS position yet for this driver or representative.
+            </div>
+          </div>
+
+          <section t-if="this.selectedUser.route" class="o_vt_route">
+            <div class="o_vt_route_head">
+              <div>
+                <h3 t-out="this.selectedUser.route.name"/>
+                <span class="o_vt_small" t-out="this.routeStateLabel(this.selectedUser.route.state)"/>
+              </div>
+              <div>
+                <strong t-out="this.selectedUser.route.completed_stops"/>/
+                <t t-out="this.selectedUser.route.total_stops"/> stops complete
+              </div>
+            </div>
+            <div class="progress o_vt_progress">
+              <div class="progress-bar"
+                   t-attf-style="width: {{ this.progressPercent(this.selectedUser.route) }}%"/>
+            </div>
+            <ol class="o_vt_stops">
+              <li t-foreach="this.selectedUser.route.stops" t-as="stop" t-key="stop.id"
+                  t-attf-class="o_vt_stop {{ stop.state === 'completed' ? 'o_vt_stop--done' : stop.state === 'arrived' ? 'o_vt_stop--arrived' : stop.state === 'skipped' ? 'o_vt_stop--skipped' : '' }}">
+                <div class="o_vt_stop_main">
+                  <span class="o_vt_seq" t-out="stop.sequence"/>
+                  <div>
+                    <strong t-out="stop.customer"/>
+                    <div t-out="stop.address"/>
+                    <div t-if="stop.contact_name or stop.contact_phone" class="o_vt_small">
+                      <span t-out="stop.contact_name"/>
+                      <span t-if="stop.contact_phone"> · <t t-out="stop.contact_phone"/></span>
+                    </div>
+                    <div t-if="stop.planned_time" class="o_vt_small">
+                      Planned <t t-out="this.formatTime(stop.planned_time)"/>
+                    </div>
+                    <div t-if="stop.notes" class="o_vt_small" t-out="stop.notes"/>
+                  </div>
+                </div>
+                <span t-attf-class="o_vt_stop_state o_vt_stop_state--{{ stop.state }}"
+                      t-out="this.stopStateLabel(stop.state)"/>
+              </li>
+            </ol>
+          </section>
+        </t>
+        <div t-else="" class="o_vt_empty">
+          Select a driver or representative to see their position and route.
+        </div>
+      </main>
+    </div>
+  </div>
+</t>
+
+</templates>

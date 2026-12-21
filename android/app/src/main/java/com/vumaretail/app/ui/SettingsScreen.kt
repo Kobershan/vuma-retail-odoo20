@@ -220,7 +220,7 @@ fun SettingsScreen(vm: AppViewModel, session: SessionInfo) {
         Spacer(Modifier.height(12.dp))
         SectionCard(title = "Live tracking") {
             Text(
-                text = "Share this tablet's location so dispatch can see the driver or rep live.",
+                text = "Allow location so dispatch can see the driver or rep live. The driver and field apps share the last known position every few minutes while open, and the background tracker updates about every 15 minutes.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

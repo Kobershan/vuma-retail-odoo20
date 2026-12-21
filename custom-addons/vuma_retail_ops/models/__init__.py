@@ -3,6 +3,7 @@ from . import access_control
 from . import approvals
 from . import payment_register
 from . import procurement
+from . import creditors
 from . import supplier_codes
 from . import out_of_stock
 from . import stock
@@ -13,6 +14,7 @@ from . import sales
 from . import customer
 from . import dispatch
 from . import staff_location
+from . import routes
 from . import debtors
 from . import cash
 from . import document_format

@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,7 @@ fun CustomersScreen(
     vm: AppViewModel,
     expanded: Boolean,
     onOpenCustomer: (Long) -> Unit,
+    onQuickLead: (Long) -> Unit = {},
 ) {
     val customers by vm.customers.collectAsStateWithLifecycle()
     val query by vm.customerQuery.collectAsStateWithLifecycle()
@@ -46,6 +48,7 @@ fun CustomersScreen(
     val customerCount by vm.customerCount.collectAsStateWithLifecycle()
 
     var selectedId by remember { mutableStateOf<Long?>(null) }
+    var showQuickLead by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -58,6 +61,11 @@ fun CustomersScreen(
                 subtitle = when {
                     customerCount == 0 -> "No offline customers yet"
                     else -> "$customerCount customers offline · showing ${customers.size}"
+                },
+                action = {
+                    Button(onClick = { showQuickLead = true }) {
+                        Text("New lead / quote")
+                    }
                 },
             )
             Spacer(Modifier.height(10.dp))
@@ -148,6 +156,18 @@ fun CustomersScreen(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+
+    if (showQuickLead) {
+        QuickLeadDialog(
+            onDismiss = { showQuickLead = false },
+            onSave = { request ->
+                vm.createQuickLead(request) { id ->
+                    showQuickLead = false
+                    onQuickLead(id)
+                }
+            },
+        )
     }
 }
 

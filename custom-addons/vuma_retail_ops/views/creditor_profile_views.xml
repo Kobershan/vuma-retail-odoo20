@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+        Creditor profile: the supplier-side mirror of the Customer tab.
+        A pure supplier no longer sees the customer credit & links page or
+        the customer credit-limit block; those belong to customers.
+    -->
+    <record id="view_partner_form_vuma_creditor" model="ir.ui.view">
+        <field name="name">res.partner.form.vuma.creditor</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/widget[@name='web_ribbon']" position="after">
+                <field name="vuma_is_supplier" invisible="1"/>
+            </xpath>
+
+            <xpath expr="//group[@name='sale']" position="attributes">
+                <attribute name="invisible">vuma_is_supplier and not vuma_is_customer</attribute>
+            </xpath>
+            <xpath expr="//group[@name='purchase']" position="attributes">
+                <attribute name="invisible">vuma_is_customer and not vuma_is_supplier</attribute>
+            </xpath>
+            <xpath expr="//group[@name='credit_limits']" position="attributes">
+                <attribute name="invisible">not show_credit_limit or (vuma_is_supplier and not vuma_is_customer)</attribute>
+            </xpath>
+
+            <xpath expr="//notebook/page[@name='vuma_customer']" position="after">
+                <page string="Creditor" name="vuma_supplier"
+                      invisible="not vuma_is_supplier">
+                    <field name="currency_id" invisible="1"/>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <button name="action_vuma_open_creditor_reconciliation"
+                                type="object" string="Print Account Reconciliation"
+                                icon="fa-print" class="btn-secondary"
+                                groups="vuma_retail_ops.group_vuma_creditors,vuma_retail_ops.group_vuma_finance_manager,vuma_retail_ops.group_vuma_owner"/>
+                        <span class="text-muted">
+                            Shows outstanding supplier invoices, payments made
+                            and the supplier rebates / discounts available on
+                            the account.
+                        </span>
+                    </div>
+
+                    <group>
+                        <group string="Supplier Profile" name="vuma_supplier_profile">
+                            <field name="vuma_supplier_type"/>
+                            <field name="vuma_buying_group_name"
+                                   invisible="vuma_supplier_type != 'buying_group'"
+                                   placeholder="e.g. Spar Guild / buying group name"/>
+                            <field name="vuma_buying_group_since"
+                                   invisible="vuma_supplier_type != 'buying_group'"/>
+                            <field name="vuma_buying_group_removed_date"
+                                   invisible="vuma_supplier_type != 'buying_group'"/>
+                            <field name="vuma_buying_group_removal_reason"
+                                   invisible="vuma_supplier_type != 'buying_group' or not vuma_buying_group_removed_date"
+                                   placeholder="e.g. Buying group disagreed on rebate terms"/>
+                            <button name="action_vuma_remove_from_buying_group"
+                                    type="object" string="Remove From Buying Group"
+                                    class="btn-secondary"
+                                    invisible="vuma_supplier_type != 'buying_group' or vuma_buying_group_removed_date"
+                                    confirm="Remove this supplier from the buying group today and end its buying-group discounts from today?"/>
+                            <field name="property_supplier_payment_term_id"
+                                   string="Supplier Payment Terms"/>
+                            <field name="vuma_supplier_credit_terms_note"
+                                   placeholder="Credit arrangements, buying group terms, settlement notes..."/>
+                        </group>
+                        <group string="Credit With Supplier" name="vuma_supplier_credit">
+                            <field name="vuma_supplier_credit_limit"/>
+                            <field name="vuma_supplier_outstanding_balance" readonly="1"/>
+                            <field name="vuma_supplier_credit_available" readonly="1"/>
+                            <field name="vuma_supplier_open_bill_count" readonly="1"/>
+                            <div class="text-muted">
+                                This is the credit limit <b>the supplier gives
+                                us</b>, not the credit limit we extend to
+                                customers. The available amount is that limit
+                                less our current outstanding supplier balance.
+                            </div>
+                        </group>
+                    </group>
+
+                    <separator string="Rebates &amp; Discounts"/>
+                    <div class="text-muted mb-2">
+                        Capture each rebate or discount we receive from this
+                        supplier and add the percentage. Settlement discounts
+                        are normally revoked if paid late, while trade
+                        discounts, distribution allowances and rebates are
+                        normally still honoured even if paid late. The
+                        company-wide late-payment policy can be changed in
+                        <b>Settings → Vuma Retail</b>.
+                    </div>
+                    <div class="alert alert-info" role="alert">
+                        <strong>Direct suppliers:</strong> rebates and discounts
+                        normally stay unchanged unless an additional discount is
+                        negotiated with someone senior to the salesperson (record
+                        that under <b>Negotiated At / Negotiated With</b>).
+                        <strong>Buying groups:</strong> discounts are negotiated
+                        monthly and can change at any time. Give each monthly
+                        change its own <b>Valid From / Valid To</b> period so
+                        past reconciliations keep the rate that applied then.
+                        If the supplier is removed from the group, record the
+                        removal date or use <b>Remove From Buying Group</b>; the
+                        buying-group discounts fall away from that date.
+                    </div>
+                    <field name="vuma_supplier_discount_ids" nolabel="1">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name" placeholder="e.g. Trade Discount"/>
+                            <field name="source"/>
+                            <field name="discount_type"/>
+                            <field name="rate_percent"/>
+                            <field name="applies_to"/>
+                            <field name="revoke_if_late"/>
+                            <field name="negotiation_level" optional="hide"/>
+                            <field name="negotiated_with" optional="hide"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="company_id" optional="hide"
+                                   groups="base.group_multi_company"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="active" widget="boolean_toggle"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Supplier list columns -->
+    <record id="view_partner_tree_vuma_supplier" model="ir.ui.view">
+        <field name="name">res.partner.list.vuma.supplier</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='display_name']" position="after">
+                <field name="vuma_supplier_type" optional="hide"/>
+                <field name="vuma_buying_group_name" optional="hide"/>
+                <field name="vuma_supplier_credit_limit" optional="hide"/>
+                <field name="vuma_supplier_outstanding_balance" optional="hide"
+                       sum="Outstanding"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Supplier search and grouping -->
+    <record id="view_res_partner_filter_vuma_supplier" model="ir.ui.view">
+        <field name="name">res.partner.search.vuma.supplier</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_res_partner_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='inactive']" position="before">
+                <filter name="vuma_supplier_direct" string="Direct Suppliers"
+                        domain="[('supplier_rank', '&gt;', 0), ('vuma_supplier_type', '=', 'direct')]"/>
+                <filter name="vuma_supplier_buying_group" string="Buying Groups"
+                        domain="[('supplier_rank', '&gt;', 0), ('vuma_supplier_type', '=', 'buying_group')]"/>
+                <separator/>
+            </xpath>
+            <xpath expr="//group" position="inside">
+                <filter name="vuma_group_by_supplier_type" string="Supplier Type"
+                        context="{'group_by': 'vuma_supplier_type'}"/>
+                <filter name="vuma_group_by_buying_group" string="Buying Group"
+                        context="{'group_by': 'vuma_buying_group_name'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Supplier discount / rebate option -->
+    <record id="view_supplier_discount_option_list" model="ir.ui.view">
+        <field name="name">vuma.supplier.discount.option.list</field>
+        <field name="model">vuma.supplier.discount.option</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="source"/>
+                <field name="discount_type"/>
+                <field name="rate_percent"/>
+                <field name="applies_to"/>
+                <field name="revoke_if_late"/>
+                <field name="date_start" optional="hide"/>
+                <field name="date_end" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_supplier_discount_option_form" model="ir.ui.view">
+        <field name="name">vuma.supplier.discount.option.form</field>
+        <field name="model">vuma.supplier.discount.option</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived"
+                            bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="e.g. Settlement Discount"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="source"/>
+                            <field name="negotiation_level"/>
+                            <field name="negotiated_with"/>
+                        </group>
+                        <group>
+                            <field name="discount_type"/>
+                            <field name="rate_percent"/>
+                            <field name="applies_to"/>
+                            <field name="revoke_if_late"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="alert">
+                        Direct supplier discounts normally remain fixed and only
+                        increase when agreed with someone higher than a
+                        salesperson — record who agreed it in
+                        <b>Negotiated At / Negotiated With</b>. Buying-group
+                        discounts are negotiated monthly: end the current option
+                        with <b>Valid To</b> and create a new option for the new
+                        month's percentage. Every change is kept in the history
+                        below.
+                    </div>
+                    <div class="text-muted mb-3">
+                        When <b>Revoked If Paid Late</b> is ticked, the
+                        discount is excluded from overdue invoices and invoices
+                        paid after their due date. Leave it unticked for trade
+                        discounts, distribution allowances and rebates that are
+                        still honoured. The company setting can override this
+                        for every supplier.
+                    </div>
+                    <field name="notes" placeholder="Calculation basis, exclusions, claim requirements..."/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_supplier_discount_option_search" model="ir.ui.view">
+        <field name="name">vuma.supplier.discount.option.search</field>
+        <field name="model">vuma.supplier.discount.option</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <filter name="active" string="Archived" domain="[('active', '=', False)]"/>
+                <filter name="revoked_if_late" string="Revoked If Paid Late"
+                        domain="[('revoke_if_late', '=', True)]"/>
+                <group>
+                    <filter name="group_partner" string="Supplier"
+                            context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_type" string="Type"
+                            context="{'group_by': 'discount_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_supplier_discount_option" model="ir.actions.act_window">
+        <field name="name">Supplier Discounts &amp; Rebates</field>
+        <field name="res_model">vuma.supplier.discount.option</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_group_partner': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Add supplier rebates and discounts
+            </p>
+            <p>
+                Configure each rebate or discount received from suppliers with
+                its percentage and whether it is revoked when an invoice is
+                paid late.
+            </p>
+        </field>
+    </record>
+
+    <!-- Creditor account reconciliation wizard -->
+    <record id="view_creditor_reconciliation_wizard_form" model="ir.ui.view">
+        <field name="name">vuma.creditor.reconciliation.wizard.form</field>
+        <field name="model">vuma.creditor.reconciliation.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Creditor Account Reconciliation">
+                <group>
+                    <group>
+                        <field name="partner_id"/>
+                        <field name="company_ids" widget="many2many_tags"/>
+                    </group>
+                    <group>
+                        <field name="date_from"/>
+                        <field name="date_to"/>
+                        <field name="currency_id" invisible="1"/>
+                    </group>
+                </group>
+                <div class="text-muted">
+                    Prints the supplier account with outstanding invoices and
+                    their dates, payments made, configured rebates / discounts,
+                    and the total to pay with and without considering those
+                    discounts.
+                </div>
+                <footer>
+                    <button name="action_print" string="Print Reconciliation"
+                            type="object" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_creditor_reconciliation_wizard" model="ir.actions.act_window">
+        <field name="name">Account Reconciliation</field>
+        <field name="res_model">vuma.creditor.reconciliation.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Purchases by supplier type wizard -->
+    <record id="view_supplier_purchase_wizard_form" model="ir.ui.view">
+        <field name="name">vuma.supplier.purchase.wizard.form</field>
+        <field name="model">vuma.supplier.purchase.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Purchases by Supplier Type">
+                <group>
+                    <group>
+                        <field name="date_from"/>
+                        <field name="date_to"/>
+                        <field name="supplier_type"/>
+                    </group>
+                    <group>
+                        <field name="company_ids" widget="many2many_tags"/>
+                        <field name="currency_id" invisible="1"/>
+                    </group>
+                </group>
+                <div class="text-muted">
+                    Shows purchases separately for direct suppliers and buying
+                    groups, together with each supplier's configured rebates /
+                    discounts and accrued, claimed and settled rebate amounts.
+                </div>
+                <footer>
+                    <button name="action_print" string="Print Report"
+                            type="object" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_supplier_purchase_wizard" model="ir.actions.act_window">
+        <field name="name">Purchases by Supplier Type</field>
+        <field name="res_model">vuma.supplier.purchase.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+</odoo>

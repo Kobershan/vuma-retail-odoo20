@@ -3,7 +3,7 @@
 import json
 import logging
 
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 
 _logger = logging.getLogger(__name__)
 
@@ -49,6 +49,80 @@ class VumaMobileOrder(models.Model):
             return data if isinstance(data, dict) else {}
         except ValueError:
             return {}
+
+    @api.model
+    def _vuma_resolve_lead_partner(self, payload, company=None):
+        """Create (or reuse) a customer from a quick lead sent by the field app.
+
+        The lead carries its own client UUID, stored in ``ref`` prefixed with
+        ``VUMA-LEAD-`` so replaying a failed order never creates a duplicate
+        customer. The new contact is immediately usable on the quotation.
+        """
+        lead = payload.get("lead") if isinstance(payload, dict) else None
+        if not isinstance(lead, dict):
+            return self.env["res.partner"]
+        lead_name = (lead.get("name") or "").strip()
+        company_name = (lead.get("company_name") or "").strip()
+        if not lead_name and not company_name:
+            raise ValueError(_("Enter the lead or customer name."))
+        lead_uuid = (lead.get("client_uuid") or "").strip()
+        if not lead_uuid:
+            raise ValueError(_("The new lead is missing its identifier."))
+        ref = "VUMA-LEAD-%s" % lead_uuid
+        Partner = self.env["res.partner"].sudo().with_context(
+            active_test=False)
+        partner = Partner.search([("ref", "=", ref)], limit=1)
+        if partner:
+            return partner
+        display_name = company_name or lead_name
+        contact_name = (
+            lead_name if company_name and lead_name.lower() != company_name.lower()
+            else ""
+        )
+        phone = (lead.get("phone") or "").strip()
+        email = (lead.get("email") or "").strip()
+        street = (lead.get("street") or "").strip()
+        street2 = (lead.get("street2") or "").strip()
+        city = (lead.get("city") or "").strip()
+        zip_code = (lead.get("zip") or "").strip()
+        notes = (lead.get("notes") or "").strip()
+        if contact_name:
+            notes = ("Contact: %s\n%s" % (contact_name, notes)).strip()
+        vals = {
+            "name": display_name,
+            "is_company": bool(contact_name),
+            "customer_rank": 1,
+            "ref": ref,
+            "phone": phone or False,
+            "email": email or False,
+            "vat": (lead.get("vat") or "").strip() or False,
+            "street": street or False,
+            "street2": street2 or False,
+            "city": city or False,
+            "zip": zip_code or False,
+            "comment": notes or False,
+            "company_id": company.id if company else False,
+            "vuma_delivery_contact_name": (
+                (lead.get("delivery_contact") or "").strip()
+                or contact_name or display_name
+            ),
+            "vuma_delivery_contact_phone": (
+                (lead.get("delivery_phone") or "").strip() or phone or False
+            ),
+            "vuma_delivery_street": (
+                (lead.get("delivery_street") or "").strip() or street or False
+            ),
+            "vuma_delivery_street2": (
+                (lead.get("delivery_street2") or "").strip() or street2 or False
+            ),
+            "vuma_delivery_city": (
+                (lead.get("delivery_city") or "").strip() or city or False
+            ),
+            "vuma_delivery_zip": (
+                (lead.get("delivery_zip") or "").strip() or zip_code or False
+            ),
+        }
+        return Partner.create(vals)
 
     def action_retry(self):
         """Support action: let an administrator retry a failed tablet order."""

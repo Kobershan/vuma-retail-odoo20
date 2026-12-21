@@ -410,6 +410,10 @@ class ResPartner(models.Model):
         from the customer form) the account must have an address.
         """
         for partner in self:
+            # A quick field lead may be quoted immediately before an email is
+            # known; the app asks for it, but must not block the quotation.
+            if (partner.ref or '').startswith('VUMA-LEAD-'):
+                continue
             if partner.customer_rank and not partner.parent_id \
                     and not (partner.email or '').strip():
                 raise ValidationError(_(

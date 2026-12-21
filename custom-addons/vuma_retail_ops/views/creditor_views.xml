@@ -5,11 +5,23 @@
         <field name="parent_id" ref="menu_vuma_root"/>
         <field name="sequence">60</field>
     </record>
+    <record id="menu_vuma_supplier_profiles" model="ir.ui.menu">
+        <field name="name">Supplier Profiles</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_vuma_contacts_suppliers"/>
+        <field name="sequence">5</field>
+    </record>
     <record id="menu_creditor_claims" model="ir.ui.menu">
         <field name="name">Supplier Claims</field>
         <field name="parent_id" ref="menu_vuma_creditors"/>
         <field name="action" ref="action_supplier_claim"/>
         <field name="sequence">10</field>
+    </record>
+    <record id="menu_creditor_discounts" model="ir.ui.menu">
+        <field name="name">Discounts &amp; Rebates</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_supplier_discount_option"/>
+        <field name="sequence">15</field>
     </record>
     <record id="menu_creditor_agreements" model="ir.ui.menu">
         <field name="name">Supplier Agreements</field>
@@ -22,6 +34,21 @@
         <field name="parent_id" ref="menu_vuma_creditors"/>
         <field name="action" ref="action_rebate_claim"/>
         <field name="sequence">30</field>
+    </record>
+    <record id="menu_creditor_reconciliation" model="ir.ui.menu">
+        <field name="name">Account Reconciliation</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_creditor_reconciliation_wizard"/>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_creditors')),
+                                       (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner'))]"/>
+        <field name="sequence">35</field>
+    </record>
+    <record id="menu_creditor_purchases_by_type" model="ir.ui.menu">
+        <field name="name">Purchases by Supplier Type</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_supplier_purchase_wizard"/>
+        <field name="sequence">37</field>
     </record>
     <record id="menu_creditor_payment_run" model="ir.ui.menu">
         <field name="name">Payment Runs</field>

@@ -1,5 +1,6 @@
 package com.vumaretail.app.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +41,9 @@ import com.vumaretail.app.data.StockProductDto
 import com.vumaretail.app.data.api.ApiResult
 import com.vumaretail.app.data.api.SessionInfo
 import com.vumaretail.app.ui.components.LongSelector
+import com.vumaretail.app.ui.components.SearchField
 import com.vumaretail.app.ui.components.formatQuantity
+import com.vumaretail.app.ui.components.rememberBarcodeScanner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -90,12 +93,15 @@ private fun StockCapturePanel(
 ) {
     val scope = rememberCoroutineScope()
     var allowed by remember { mutableStateOf<Boolean?>(null) }
+    var companies by remember { mutableStateOf<List<Pair<Long, String>>>(emptyList()) }
+    var companyId by remember { mutableStateOf<Long?>(null) }
     var locations by remember { mutableStateOf<List<StockLocationDto>>(emptyList()) }
     var locationId by remember { mutableStateOf<Long?>(null) }
     var query by remember { mutableStateOf("") }
     var products by remember { mutableStateOf<List<StockProductDto>>(emptyList()) }
     var loadingProducts by remember { mutableStateOf(false) }
     var selectedProduct by remember { mutableStateOf<StockProductDto?>(null) }
+    var pendingBarcode by remember { mutableStateOf<String?>(null) }
     var captureMode by remember { mutableStateOf("add") }
     var quantity by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -107,16 +113,9 @@ private fun StockCapturePanel(
         when (val boot = vm.api.warehouseBootstrap(session.apiBase)) {
             is ApiResult.Success -> {
                 allowed = boot.value.permissions.stocktake
-                if (allowed == true) {
-                    when (val loc = vm.api.stockLocations(session.apiBase)) {
-                        is ApiResult.Success -> {
-                            locations = loc.value.locations
-                            locationId = locations.firstOrNull { it.isWarehouseStock }?.id
-                                ?: locations.firstOrNull()?.id
-                        }
-                        is ApiResult.Failure -> error = loc.message
-                    }
-                }
+                companies = boot.value.companies.map { it.id to it.name }
+                companyId = boot.value.currentCompanyId.takeIf { it > 0L }
+                    ?: boot.value.companies.firstOrNull()?.id
             }
             is ApiResult.Failure -> {
                 allowed = false
@@ -125,19 +124,59 @@ private fun StockCapturePanel(
         }
     }
 
-    LaunchedEffect(session.apiBase, query) {
+    LaunchedEffect(session.apiBase, companyId, allowed) {
+        if (allowed != true || companyId == null) return@LaunchedEffect
+        when (val loc = vm.api.stockLocations(session.apiBase, companyId)) {
+            is ApiResult.Success -> {
+                locations = loc.value.locations
+                locationId = locations.firstOrNull { it.isWarehouseStock }?.id
+                    ?: locations.firstOrNull()?.id
+            }
+            is ApiResult.Failure -> error = loc.message
+        }
+    }
+
+    LaunchedEffect(session.apiBase, companyId, query, selectedProduct) {
         if (allowed != true || selectedProduct != null) return@LaunchedEffect
         delay(250)
         loadingProducts = true
-        when (val outcome = vm.api.stockProducts(session.apiBase, query)) {
+        when (val outcome = vm.api.stockProducts(session.apiBase, query, companyId)) {
             is ApiResult.Success -> {
-                if (outcome.value.ok) products = outcome.value.products
-                else error = outcome.value.error ?: "Could not search stock items."
+                if (outcome.value.ok) {
+                    products = outcome.value.products
+                    val code = pendingBarcode
+                    if (!code.isNullOrBlank()) {
+                        pendingBarcode = null
+                        val match = products.firstOrNull {
+                            it.barcode.equals(code, ignoreCase = true)
+                        } ?: products.firstOrNull {
+                            it.barcode.contains(code, ignoreCase = true)
+                        }
+                        if (match != null) {
+                            selectedProduct = match
+                            query = ""
+                        } else {
+                            error = "No stock item matches barcode $code."
+                        }
+                    }
+                } else {
+                    error = outcome.value.error ?: "Could not search stock items."
+                }
             }
             is ApiResult.Failure -> error = outcome.message
         }
         loadingProducts = false
     }
+
+    val scan = rememberBarcodeScanner(
+        onScanned = { code ->
+            error = ""
+            selectedProduct = null
+            query = code
+            pendingBarcode = code
+        },
+        onError = { error = it },
+    )
 
     if (allowed == false) {
         Column(Modifier.padding(20.dp)) {
@@ -178,6 +217,14 @@ private fun StockCapturePanel(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        if (companies.size > 1) {
+            LongSelector(
+                label = "Company",
+                selectedId = companyId,
+                options = companies,
+                onSelect = { companyId = it },
+            )
+        }
         if (locations.isNotEmpty()) {
             LongSelector(
                 label = "Location",
@@ -198,15 +245,21 @@ private fun StockCapturePanel(
 
         val product = selectedProduct
         if (product == null) {
-            OutlinedTextField(
+            SearchField(
                 value = query,
-                onValueChange = { query = it },
-                label = { Text("Search stock item by name, code or barcode") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                onValueChange = { query = it; error = "" },
+                placeholder = "Search stock item by name, code or barcode",
             )
-            if (loadingProducts) {
-                CircularProgressIndicator(Modifier.height(22.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                androidx.compose.material3.OutlinedButton(onClick = scan) {
+                    Text("Scan barcode")
+                }
+                if (loadingProducts) {
+                    CircularProgressIndicator(Modifier.height(22.dp))
+                }
             }
             products.take(12).forEach { item ->
                 Card(
@@ -267,7 +320,10 @@ private fun StockCapturePanel(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 listOf(
                     "add" to "Add new stock",
                     "remove" to "Remove stock",
@@ -279,6 +335,12 @@ private fun StockCapturePanel(
                         label = { Text(label) },
                     )
                 }
+                TextButton(onClick = {
+                    quantity = ""
+                    note = ""
+                    error = ""
+                    resultMessage = ""
+                }) { Text("Reset") }
             }
 
             OutlinedTextField(
@@ -331,6 +393,7 @@ private fun StockCapturePanel(
                                 mode = captureMode,
                                 note = note.trim(),
                             ),
+                            companyId,
                         )) {
                             is ApiResult.Success -> {
                                 if (outcome.value.ok) {

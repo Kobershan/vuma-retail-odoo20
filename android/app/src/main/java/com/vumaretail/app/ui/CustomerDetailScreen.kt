@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vumaretail.app.data.api.SessionInfo
+import com.vumaretail.app.data.availableCredit
 import com.vumaretail.app.data.toCustomerDto
 import com.vumaretail.app.ui.components.EmptyState
 import com.vumaretail.app.ui.components.KeyValue
@@ -162,6 +163,9 @@ fun CustomerDetailContent(
             if (!entity.active) {
                 StatusPill("Archived", MaterialTheme.colorScheme.outline)
             }
+            if (customer?.isLead == true) {
+                StatusPill("New lead", MaterialTheme.colorScheme.primary)
+            }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -176,7 +180,7 @@ fun CustomerDetailContent(
             extraAction?.invoke()
         }
 
-        if (customer != null) {
+        if (customer != null && customer.isLead != true) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
@@ -201,6 +205,13 @@ fun CustomerDetailContent(
                     enabled = entity.active,
                 ) { Text("Credit note") }
             }
+        } else if (customer?.isLead == true) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "This is a new lead. It becomes a customer automatically when the first quotation is sent.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
 
         if (showEdit && customer != null) {
@@ -294,8 +305,22 @@ fun CustomerDetailContent(
                 if (entity.creditLimit > 0) {
                     formatMoney(entity.creditLimit, symbol, decimals, position)
                 } else {
-                    ""
+                    "Not set"
                 },
+            )
+            val available = availableCredit(entity.creditLimit, entity.balance)
+            KeyValue(
+                "Available credit",
+                when {
+                    available == null -> "No limit set"
+                    available < 0.0 ->
+                        "Over by ${formatMoney(-available, symbol, decimals, position)}"
+                    else -> formatMoney(available, symbol, decimals, position)
+                },
+            )
+            KeyValue(
+                "Outstanding balance",
+                formatMoney(entity.balance, symbol, decimals, position),
             )
             KeyValue(
                 "Overdue amount",

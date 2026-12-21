@@ -30,6 +30,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,13 +53,19 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vumaretail.app.data.api.SessionInfo
+import com.vumaretail.app.data.db.CartLineEntity
+import com.vumaretail.app.data.db.CustomerEntity
+import com.vumaretail.app.data.toCustomerDto
 import com.vumaretail.app.data.toProductDto
 import com.vumaretail.app.ui.components.CompanyScopeSelector
+import com.vumaretail.app.ui.components.CreditSummary
 import com.vumaretail.app.ui.components.EmptyState
 import com.vumaretail.app.ui.components.LongSelector
 import com.vumaretail.app.ui.components.PageHeader
 import com.vumaretail.app.ui.components.ProductGridCard
 import com.vumaretail.app.ui.components.SearchField
+import com.vumaretail.app.ui.components.formatMoney
+import com.vumaretail.app.ui.components.formatQuantity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,8 +86,12 @@ fun CatalogueScreen(
     val priceLists by vm.priceLists.collectAsStateWithLifecycle()
     val companies by vm.companies.collectAsStateWithLifecycle()
     val selectedPriceList by vm.selectedPriceList.collectAsStateWithLifecycle()
+    val selectedCompany by vm.selectedCompany.collectAsStateWithLifecycle()
     val companyScopeIds by vm.companyScopeIds.collectAsStateWithLifecycle()
     val productCount by vm.productCount.collectAsStateWithLifecycle()
+    val cartLines by vm.cartLines.collectAsStateWithLifecycle()
+    val cartTotals by vm.cartTotals.collectAsStateWithLifecycle()
+    val selectedCustomer by vm.selectedCustomer.collectAsStateWithLifecycle()
 
     // The top area collapses so products get almost the whole screen.
     var topExpanded by remember { mutableStateOf(false) }
@@ -87,6 +99,7 @@ fun CatalogueScreen(
     var showUnlock by remember { mutableStateOf(false) }
     var unlockPassword by remember { mutableStateOf("") }
     var unlockError by remember { mutableStateOf("") }
+    var showCustomerDetails by remember { mutableStateOf(false) }
 
     if (locked) {
         BackHandler {
@@ -224,27 +237,41 @@ fun CatalogueScreen(
         if (locked) {
             // Customer mode: stay on this catalogue and add items directly;
             // only the unlock password can leave.
-            ProductGrid(
-                vm = vm,
-                session = session,
-                products = products,
-                onSelect = {},
-                selectedId = null,
-                locked = true,
-                onQuickAdd = { entity, mode ->
-                    val dto = entity.toProductDto()
-                    vm.addToCart(
-                        templateId = entity.id,
-                        productId = dto?.variants?.firstOrNull()?.id,
-                        packLineId = null,
-                        quantity = 1.0,
-                        priceMode = mode,
-                    )
-                },
+            val symbol = selectedCompany?.currencySymbol ?: "R"
+            val decimals = selectedCompany?.decimalPlaces ?: 2
+            val position = selectedCompany?.currencyPosition ?: "before"
+            val accountTotal = cartLines.filter { it.priceMode != "cod" }
+                .sumOf { it.quantity * it.priceIncVat }
+            val codTotal = cartLines.filter { it.priceMode == "cod" }
+                .sumOf { it.quantity * it.priceIncVat }
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-            )
+            ) {
+                CustomerEstimateCard(
+                    customer = selectedCustomer,
+                    lines = cartLines,
+                    totals = cartTotals,
+                    accountTotal = accountTotal,
+                    codTotal = codTotal,
+                    symbol = symbol,
+                    decimals = decimals,
+                    position = position,
+                    onShowDetails = { showCustomerDetails = true },
+                )
+                ProductGrid(
+                    vm = vm,
+                    session = session,
+                    products = products,
+                    onSelect = {},
+                    selectedId = null,
+                    locked = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+            }
         } else if (expanded) {
             Row(
                 modifier = Modifier
@@ -305,6 +332,13 @@ fun CatalogueScreen(
         }
     }
 
+    if (locked && showCustomerDetails && selectedCustomer != null) {
+        CustomerDetailsDialog(
+            customer = selectedCustomer!!,
+            onDismiss = { showCustomerDetails = false },
+        )
+    }
+
     if (showUnlock) {
         AlertDialog(
             onDismissRequest = { showUnlock = false },
@@ -357,6 +391,141 @@ fun CatalogueScreen(
 }
 
 @Composable
+private fun CustomerEstimateCard(
+    customer: CustomerEntity?,
+    lines: List<CartLineEntity>,
+    totals: CartTotals,
+    accountTotal: Double,
+    codTotal: Double,
+    symbol: String,
+    decimals: Int,
+    position: String,
+    onShowDetails: () -> Unit,
+) {
+    val customerDto = remember(customer?.id, customer?.payload) {
+        customer?.toCustomerDto()
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = customer?.name ?: "No customer selected",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (customer != null) {
+                            TextButton(
+                                onClick = onShowDetails,
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                            ) { Text("Details") }
+                        }
+                    }
+                    val contactBits = listOfNotNull(
+                        customerDto?.phone?.takeIf { it.isNotBlank() },
+                        customerDto?.deliveryContact?.takeIf { it.isNotBlank() },
+                        customerDto?.deliveryPhone?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                    if (contactBits.isNotBlank()) {
+                        Text(
+                            text = contactBits,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val address = listOfNotNull(
+                        customerDto?.deliveryStreet?.takeIf { it.isNotBlank() }
+                            ?: customerDto?.street?.takeIf { it.isNotBlank() },
+                        customerDto?.deliveryCity?.takeIf { it.isNotBlank() }
+                            ?: customerDto?.city?.takeIf { it.isNotBlank() },
+                    ).joinToString(", ")
+                    if (address.isNotBlank()) {
+                        Text(
+                            text = address,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val totalQty = lines.sumOf { it.quantity }
+                    Text(
+                        text = if (lines.isEmpty()) {
+                            "Tap + on an item to start an estimate"
+                        } else {
+                            "${lines.size} line${if (lines.size == 1) "" else "s"} · " +
+                                "${formatQuantity(totalQty)} unit(s)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "Estimate total",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = formatMoney(totals.incVat, symbol, decimals, position),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "ex VAT ${formatMoney(totals.exVat, symbol, decimals, position)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (accountTotal > 0.0 && codTotal > 0.0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "On account ${formatMoney(accountTotal, symbol, decimals, position)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Cash / COD ${formatMoney(codTotal, symbol, decimals, position)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (customer != null) {
+                CreditSummary(
+                    creditLimit = customer.creditLimit,
+                    balance = customer.balance,
+                    symbol = symbol,
+                    decimals = decimals,
+                    position = position,
+                    accountEstimate = accountTotal,
+                )
+            } else {
+                Text(
+                    text = "Choose a customer to see credit limit and available credit.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProductGrid(
     vm: AppViewModel,
     session: SessionInfo,
@@ -365,13 +534,13 @@ private fun ProductGrid(
     selectedId: Long?,
     modifier: Modifier = Modifier,
     locked: Boolean = false,
-    onQuickAdd: ((com.vumaretail.app.data.db.ProductEntity, String) -> Unit)? = null,
 ) {
     val priceList by vm.selectedPriceList.collectAsStateWithLifecycle()
     val company by vm.selectedCompany.collectAsStateWithLifecycle()
     val companyScope by vm.companyScopeIds.collectAsStateWithLifecycle()
     val allCompanies by vm.companies.collectAsStateWithLifecycle()
     val priceLists by vm.priceLists.collectAsStateWithLifecycle()
+    val cartLines by vm.cartLines.collectAsStateWithLifecycle()
 
     val accountList = priceLists.firstOrNull {
         it.code.equals("account", true) || it.name.contains("account", true)
@@ -411,6 +580,26 @@ private fun ProductGrid(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(products, key = { it.id }) { entity ->
+            val accountLine = cartLines.firstOrNull {
+                it.templateId == entity.id && it.priceMode != "cod"
+            }
+            val cashLine = cartLines.firstOrNull {
+                it.templateId == entity.id && it.priceMode == "cod"
+            }
+            fun setQuantity(line: CartLineEntity?, mode: String, quantity: Double) {
+                if (line != null) {
+                    vm.updateCartQuantity(line.id, quantity)
+                } else if (quantity > 0.0) {
+                    val dto = entity.toProductDto()
+                    vm.addToCart(
+                        templateId = entity.id,
+                        productId = dto?.variants?.firstOrNull()?.id,
+                        packLineId = null,
+                        quantity = quantity,
+                        priceMode = mode,
+                    )
+                }
+            }
             ProductGridCard(
                 entity = entity,
                 session = session,
@@ -422,14 +611,16 @@ private fun ProductGrid(
                 decimals = company?.decimalPlaces ?: 2,
                 currencyPosition = company?.currencyPosition ?: "before",
                 onClick = { if (!locked) onSelect(entity.id) },
-                showPaymentActions = locked && onQuickAdd != null,
-                onAddAccount = if (locked && onQuickAdd != null) {
-                    { onQuickAdd(entity, "account") }
+                showPaymentActions = locked,
+                accountQuantity = accountLine?.quantity ?: 0.0,
+                cashQuantity = cashLine?.quantity ?: 0.0,
+                onChangeAccountQuantity = if (locked) {
+                    { quantity -> setQuantity(accountLine, "account", quantity) }
                 } else {
                     null
                 },
-                onAddCash = if (locked && onQuickAdd != null) {
-                    { onQuickAdd(entity, "cod") }
+                onChangeCashQuantity = if (locked) {
+                    { quantity -> setQuantity(cashLine, "cod", quantity) }
                 } else {
                     null
                 },

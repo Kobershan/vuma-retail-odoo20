@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "Vuma Mobile API",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "category": "Sales/Retail",
     "summary": "Secure sync API for the Vuma Retail Android tablet and phone app.",
     "description": """

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "Vuma Warehouse Operations",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "category": "Inventory/Warehouse",
     "summary": "Receiving damage evidence, supplier returns, credit/refund "
                "requests, warehouse office screens and mobile API.",
@@ -34,6 +34,7 @@ Vuma Warehouse Operations
         "data/ir_sequence.xml",
         "views/warehouse_views.xml",
         "views/menus.xml",
+        "views/permissions_views.xml",
         "report/report.xml",
     ],
     "assets": {
@@ -41,6 +42,7 @@ Vuma Warehouse Operations
             "vuma_warehouse_ops/static/src/scss/warehouse.scss",
         ],
     },
+    "post_init_hook": "post_init_hook",
     "installable": True,
     "application": True,
 }

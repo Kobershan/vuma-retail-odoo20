@@ -17,6 +17,14 @@ Package: `com.vumaretail.app` · minSdk 26 · target/compileSdk 36
 | Cart & quotes | Lines are stored locally with their price. Checkout creates a queued quotation with a client UUID and is replayed idempotently by WorkManager. |
 | Payments & credit notes | From a customer's invoices: record a payment against one or more of them, or raise a credit note (full or a chosen amount). Both queue offline with a client UUID and replay through `POST /vuma/mobile/actions`. |
 | Orders | The queue shows `queued → sending → sent` (or `failed` with retry), and statuses can be refreshed from the server. Payments and credit notes appear in the same queue. |
+| Receiving | Goods receipts keep each line's accepted, damaged and short quantities while moving between lines, ask for camera permission before taking damage photos, and support barcode scanning. |
+| Stock take | Blind counting (system stock values stay hidden), barcode scanning, reset count, per-user stock-take permission, filters by company, location, supplier, department, subcategory, single item or lot, and spreadsheet-style loose / pack-size quantities. A difference requires a second count before manager approval. |
+| Customer mode | Quantity + / − controls on each catalogue card, a live estimate total, the selected customer's credit limit / available credit / balance, and a Customer Details view with billing and delivery addresses, contact names and numbers. An estimate can exceed available credit; the app warns that the customer can pay the difference and still allows the quotation. |
+| Quick lead quote | From Customers tap **New lead / quote**, capture the lead's contact, address and delivery details, and go straight to the catalogue. The lead is stored offline and the server creates the customer when the quotation replays. |
+| Routes | **My route** shows the rep's planned customer visits and the driver's delivery trip in stop order with addresses, contacts, planned times, Navigate (map directions) and Call buttons, start/arrived/complete/skip updates and route progress. |
+| Live vehicle tracking | Driver and rep apps send their last known GPS position every couple of minutes while open and periodically in the background. The back-office **Dispatch → Vehicle Tracker** shows live positions, vehicles, active routes and the selected person's map. |
+| Office app | Native **Routes** tab plans ordered customer routes for drivers/reps (assignee, vehicle, date, stops, times, reordering, status actions). Native **Tracker** tab shows live people/vehicles, embedded OpenStreetMap map, coordinates, speed/accuracy and the selected route with stops. |
+| Warehouse apps | Each warehouse app (Receiving, Picking, Dispatch, Office) has a company selector when the signed-in user can work in more than one company. |
 | Web app | An embedded WebView shares the same session cookies, so the full Odoo web client stays signed in. |
 
 ## Layout behaviour
@@ -94,6 +102,15 @@ If `keystore.properties` is missing the release build still succeeds but is
 unsigned. `lintVital` is disabled for release builds because it downloads its
 own artifacts; run `./gradlew :app:lint` explicitly when you want it.
 
+Release builds are signed with the APK Signature Scheme v2 and v3. When a
+tablet downloads an APK through a browser or file manager, Android asks for
+"Install unknown apps" permission for that browser / file manager. Installing
+directly from Google Drive uses Drive's own permission instead. Both paths
+work; the APK itself is the same signed file.
+
+Current shared distribution: `android/dist/Vuma-All-Apps-1.3.0-release.zip`
+(individual APKs also in `android/dist/`).
+
 Cleartext HTTP is allowed by the network security config so LAN deployments
 (`http://192.168.x.x`) work; hosted HTTPS servers are unaffected.
 
@@ -117,6 +134,7 @@ app/src/main/java/com/vumaretail/app/
     ├── LoginScreen.kt, DashboardScreen.kt, CatalogueScreen.kt,
     │   ProductDetailScreen.kt, CustomersScreen.kt, CustomerDetailScreen.kt,
     │   CartScreen.kt, OrdersScreen.kt, SettingsScreen.kt, WebScreen.kt,
+    │   WarehouseScreen.kt, StockTakeScreen.kt, OfficeStockScreen.kt,
     │   InvoiceActions.kt    # record-payment / credit-note dialogs
     ├── components/Components.kt
     └── theme/Theme.kt       # navy #0F1E2B / yellow #FFDD00 / green #1F7A54

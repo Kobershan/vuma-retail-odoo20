@@ -1,6 +1,6 @@
 {
     "name": "Vuma Retail Operations",
-    "version": "2.4.1",
+    "version": "2.6.0",
     "category": "Sales/Retail",
     "summary": "Complete retail operations layer: procurement control, stock counts, "
                "POD and trips, debtor management, creditor claims and rebates, "
@@ -100,10 +100,12 @@ The operational control layer that sits on top of the existing Vuma addons:
         "views/sales_views.xml",
         "views/dispatch_views.xml",
         "views/staff_location_views.xml",
+        "views/route_views.xml",
         "views/debtor_views.xml",
         "views/customer_views.xml",
         "views/partner_lists_views.xml",
         "views/partner_domain_views.xml",
+        "views/creditor_profile_views.xml",
         "views/creditor_views.xml",
         "views/accounting_views.xml",
         "views/cash_views.xml",
@@ -113,6 +115,7 @@ The operational control layer that sits on top of the existing Vuma addons:
         "report/document_format_actions.xml",
         "report/document_scan_codes.xml",
         "report/report_templates.xml",
+        "report/creditor_templates.xml",
         "report/supplier_code_templates.xml",
         "report/report_actions.xml",
         "report/product_label_templates.xml",
@@ -126,6 +129,9 @@ The operational control layer that sits on top of the existing Vuma addons:
             "vuma_retail_ops/static/src/chatter/chatter_collapse.xml",
             "vuma_retail_ops/static/src/chatter/chatter_collapse.js",
             "vuma_retail_ops/static/src/chatter/chatter_collapse.scss",
+            "vuma_retail_ops/static/src/js/vehicle_tracker.js",
+            "vuma_retail_ops/static/src/xml/vehicle_tracker.xml",
+            "vuma_retail_ops/static/src/scss/vehicle_tracker.scss",
         ],
     },
     "post_init_hook": "post_init_hook",

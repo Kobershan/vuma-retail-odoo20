@@ -3,6 +3,7 @@ package com.vumaretail.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.vumaretail.app.AppRole
 import com.vumaretail.app.VumaApplication
 import com.vumaretail.app.data.CheckoutResult
 import com.vumaretail.app.data.CustomerDto
@@ -11,6 +12,7 @@ import com.vumaretail.app.data.CustomerUpdateRequest
 import com.vumaretail.app.data.LocationRequest
 import com.vumaretail.app.data.OrderReplayResult
 import com.vumaretail.app.data.ProductFilter
+import com.vumaretail.app.data.QuickLeadRequest
 import com.vumaretail.app.data.SignatureRequest
 import com.vumaretail.app.data.SyncStatus
 import com.vumaretail.app.data.api.ApiResult
@@ -220,6 +222,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             response = response,
                         )
                         container.scheduler.schedulePeriodicSync()
+                        if (AppRole.current == AppRole.REPS ||
+                            AppRole.current == AppRole.DISPATCH
+                        ) {
+                            container.scheduler.schedulePeriodicLocation()
+                            container.scheduler.requestLocationPing()
+                        }
                         container.scheduler.requestDataSync()
                         viewModelScope.launch { syncRepository.replayOrders() }
                     }
@@ -390,11 +398,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun shareLocation(latitude: Double, longitude: Double, accuracy: Double = 0.0) {
+    fun shareLocation(
+        latitude: Double,
+        longitude: Double,
+        accuracy: Double = 0.0,
+        silent: Boolean = false,
+    ) {
         viewModelScope.launch {
             val session = sessionStore.current
             if (session.apiBase.isBlank()) {
-                _messages.emit("Connect to the server before sharing your location.")
+                if (!silent) {
+                    _messages.emit("Connect to the server before sharing your location.")
+                }
                 return@launch
             }
             val request = LocationRequest(
@@ -406,12 +421,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             when (val result = container.api.postLocation(session.apiBase, request)) {
                 is ApiResult.Success -> {
                     if (result.value.ok) {
-                        _messages.emit("Location shared.")
-                    } else {
+                        container.scheduler.schedulePeriodicLocation()
+                        container.scheduler.requestLocationPing()
+                        if (!silent) _messages.emit("Location shared.")
+                    } else if (!silent) {
                         _messages.emit(result.value.error ?: "Location could not be shared.")
                     }
                 }
-                is ApiResult.Failure -> _messages.emit(result.message)
+                is ApiResult.Failure -> if (!silent) _messages.emit(result.message)
             }
         }
     }
@@ -461,6 +478,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.selectCustomer(customerId)
             _pickerQuery.value = ""
+        }
+    }
+
+    /** Create a local quick lead and select it so a quote can be built now. */
+    fun createQuickLead(request: QuickLeadRequest, onCreated: (Long) -> Unit) {
+        viewModelScope.launch {
+            val id = repository.createLocalLead(request)
+            if (id == null) {
+                _messages.emit("Sync once before creating a new lead.")
+            } else {
+                _pickerQuery.value = ""
+                _messages.emit("Lead ready. Add items to quote immediately.")
+                onCreated(id)
+            }
         }
     }
 

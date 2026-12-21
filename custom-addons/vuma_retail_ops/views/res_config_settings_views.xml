@@ -111,6 +111,16 @@
                             <field name="vuma_cost_include_other"/>
                         </setting>
                     </block>
+
+                    <block title="Supplier &amp; Creditor Settings"
+                           name="vuma_creditor_settings_container">
+                        <setting id="vuma_supplier_late_discount_policy_setting"
+                                 string="Late Payment Discount Policy"
+                                 company_dependent="1"
+                                 help="Choose how supplier rebates and discounts are treated when an invoice is paid late. The default follows each discount option: settlement discounts are revoked, while trade discounts, distribution allowances and rebates are honoured.">
+                            <field name="vuma_supplier_late_discount_policy"/>
+                        </setting>
+                    </block>
                 </app>
             </xpath>
         </field>
