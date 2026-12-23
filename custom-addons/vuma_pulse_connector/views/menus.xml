@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_vuma_pulse_connector_root" name="Vuma Pulse Connector"
+              web_icon="sale,static/description/icon.png" sequence="24"/>
+
+    <menuitem id="menu_vuma_pulse_connector_connections" name="Connections"
+              parent="menu_vuma_pulse_connector_root" action="action_vuma_pulse_connections" sequence="10"/>
+
+    <menuitem id="menu_vuma_pulse_connector_config" name="Vuma Pulse Connections"
+              parent="sale.sale_order_menu" action="action_vuma_pulse_connections" sequence="96"
+              groups="vuma_pulse_connector.group_vuma_pulse_connector_manager"/>
+</odoo>

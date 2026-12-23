@@ -25,6 +25,8 @@
     var state = {
         fileId: null,
         fileName: '',
+        companyId: null,
+        companyName: '',
         schemaType: 'product',
         headers: [],
         headerRow: 1,
@@ -234,7 +236,7 @@
                 option.value = target.key;
                 option.textContent = target.label + (target.keyField ? ' ★' : '');
                 if (target.help) { option.title = target.help; }
-                if (taken[target.key] && taken[target.key] !== source) {
+                if (taken[target.key] && taken[target.key] !== source && !target.multiple) {
                     option.disabled = true;
                 }
                 optgroup.appendChild(option);
@@ -367,13 +369,19 @@
     function onMapChange(source, target) {
         state.mapping[source] = target || '';
         if (target) {
-            // one source per target: clear whoever held it before
-            Object.keys(state.mapping).forEach(function (other) {
-                if (other !== source && state.mapping[other] === target) {
-                    state.mapping[other] = '';
-                    state.confidences[other] = { via: 'none', target: null };
-                }
+            var definition = null;
+            state.targets.forEach(function (t) {
+                if (t.key === target) { definition = t; }
             });
+            if (!definition || !definition.multiple) {
+                // one source per target: clear whoever held it before
+                Object.keys(state.mapping).forEach(function (other) {
+                    if (other !== source && state.mapping[other] === target) {
+                        state.mapping[other] = '';
+                        state.confidences[other] = { via: 'none', target: null };
+                    }
+                });
+            }
             state.confidences[source] = { via: 'manual', target: target };
         } else {
             state.confidences[source] = { via: 'none', target: null };
@@ -486,12 +494,20 @@
             showUploadError('The file is larger than 20 MB — please split it first.');
             return;
         }
+        var companyId = el.companySelect ? el.companySelect.value : '';
+        if (!companyId) {
+            showUploadError('Choose the company this upload belongs to first.');
+            return;
+        }
+        state.companyId = companyId;
+        state.companyName = el.companySelect.options[el.companySelect.selectedIndex].text;
         el.uploadError.hidden = true;
         el.uploading.hidden = false;
         el.dropzone.classList.add('is-busy');
 
         var form = new FormData();
         form.append('file', file);
+        form.append('company_id', companyId);
         fetch(API.upload, { method: 'POST', body: form })
             .then(handleJson)
             .then(applyUpload)
@@ -573,9 +589,15 @@
             toast('Finish the required mappings first.', true);
             return;
         }
+        var companyId = el.companySelect ? el.companySelect.value : state.companyId;
+        if (!companyId) {
+            toast('Choose the company this upload belongs to first.', true);
+            return;
+        }
         setBusy(el.commit, true, 'Importing…');
         post(API.commit, {
             fileId: state.fileId,
+            companyId: Number(companyId),
             columnMappings: state.mapping,
         }).then(function (stats) {
             renderResult(stats);
@@ -605,7 +627,9 @@
         html.push(stat('errors', stats.errorCount, 'errors'));
         html.push('</div>');
         html.push('<p class="vi-muted">' + stats.total.toLocaleString() +
-            ' data rows processed.</p>');
+            ' data rows processed.' +
+            (stats.company ? ' Imported into <strong>' +
+                escapeHtml(stats.company) + '</strong>.' : '') + '</p>');
 
         if (stats.errorCount) {
             html.push('<div class="vi-report"><h4>Errors (showing ' +
@@ -672,6 +696,15 @@
         el.fileInput = $('viFileInput');
         el.uploadError = $('viUploadError');
         el.uploading = $('viUploading');
+        el.companySelect = $('viCompanySelect');
+        if (el.companySelect) {
+            state.companyId = el.companySelect.value;
+            state.companyName = el.companySelect.options[el.companySelect.selectedIndex].text;
+            el.companySelect.addEventListener('change', function () {
+                state.companyId = el.companySelect.value;
+                state.companyName = el.companySelect.options[el.companySelect.selectedIndex].text;
+            });
+        }
         el.fileBar = $('viFileBar');
         el.required = $('viRequired');
         el.mapBody = $('viMapBody');

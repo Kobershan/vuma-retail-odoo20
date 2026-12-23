@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_vuma_loyalty_connector_root" name="Vuma Loyalty Connector"
+              web_icon="base,static/description/icon.png" sequence="23"/>
+
+    <menuitem id="menu_vuma_loyalty_connector_connections" name="Store Tenant Connections"
+              parent="menu_vuma_loyalty_connector_root" action="action_vuma_loyalty_connections" sequence="10"/>
+    <menuitem id="menu_vuma_loyalty_connector_outbox" name="Queued Events"
+              parent="menu_vuma_loyalty_connector_root" action="action_vuma_loyalty_outbox" sequence="20"/>
+
+    <menuitem id="menu_vuma_loyalty_connector_config" name="Vuma Loyalty Connections"
+              parent="sale.sale_order_menu" action="action_vuma_loyalty_connections" sequence="95"
+              groups="vuma_loyalty_connector.group_vuma_loyalty_connector_manager"/>
+</odoo>

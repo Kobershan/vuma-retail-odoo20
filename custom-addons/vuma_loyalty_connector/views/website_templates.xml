@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="vuma_loyalty_cart_panel" inherit_id="website_sale.total"
+              name="Vuma Loyalty Cart Panel (Connector)">
+        <xpath expr="//table[@name='cart_total_table']" position="after">
+            <div t-if="vuma_loyalty and vuma_loyalty.get('enabled')"
+                 class="card mt-3" id="vuma_loyalty_cart">
+                <div class="card-body p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="mb-0">Vuma Loyalty</h6>
+                        <span t-if="vuma_loyalty.get('tier_name')" class="badge text-bg-light"
+                              t-out="vuma_loyalty.get('tier_name')"/>
+                    </div>
+                    <div t-if="vuma_loyalty.get('error')" class="alert alert-warning py-2 mb-2"
+                         role="alert" t-out="vuma_loyalty.get('error')"/>
+                    <div t-if="vuma_loyalty.get('success')" class="alert alert-success py-2 mb-2"
+                         role="alert" t-out="vuma_loyalty.get('success')"/>
+                    <t t-if="vuma_loyalty.get('login_required')">
+                        <p class="small mb-0">
+                            <a href="/web/login?redirect=/shop/cart">Log in</a> to earn and use
+                            Vuma Loyalty points at
+                            <strong t-out="vuma_loyalty.get('shop_name')"/>.
+                        </p>
+                    </t>
+                    <t t-elif="vuma_loyalty.get('member_name')">
+                        <p class="small mb-1">
+                            <strong t-out="vuma_loyalty.get('member_name')"/> &#183;
+                            Member <t t-out="vuma_loyalty.get('member_code')"/>
+                        </p>
+                        <p class="mb-1">
+                            You have
+                            <strong><t t-out="'%.2f' % vuma_loyalty.get('points_balance')"/> points</strong>
+                            at <strong t-out="vuma_loyalty.get('shop_name')"/>, worth
+                            <span t-out="'%.2f' % vuma_loyalty.get('point_value')"/> each.
+                        </p>
+                        <p class="text-muted small mb-2">
+                            Points are store-specific: points earned at another store can only be used there.
+                        </p>
+                        <div t-if="vuma_loyalty.get('applied_points')" class="alert alert-info py-2 mb-2">
+                            Using <strong t-out="vuma_loyalty.get('applied_points')"/> points for
+                            <strong><t t-out="'%.2f' % vuma_loyalty.get('applied_value')"/></strong> off this order.
+                        </div>
+                        <t t-if="vuma_loyalty.get('max_redeem_points') &gt; 0">
+                            <form method="post" action="/vuma/loyalty/apply" class="vuma-loyalty-form">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <label for="vuma_loyalty_points" class="form-label small mb-1">
+                                    Points to use (max <t t-out="vuma_loyalty.get('max_redeem_points')"/>,
+                                    worth <t t-out="'%.2f' % vuma_loyalty.get('max_redeem_value')"/>)
+                                </label>
+                                <div class="d-flex gap-2">
+                                    <input id="vuma_loyalty_points" name="points" type="number" min="0" step="1"
+                                           class="form-control form-control-sm"
+                                           t-att-max="vuma_loyalty.get('max_redeem_points')"
+                                           t-att-value="vuma_loyalty.get('applied_points') or vuma_loyalty.get('max_redeem_points')"/>
+                                    <button type="submit" class="btn btn-sm btn-primary text-nowrap">Apply</button>
+                                    <button t-if="vuma_loyalty.get('applied_points')" type="submit"
+                                            name="remove" value="1" class="btn btn-sm btn-link">Remove</button>
+                                </div>
+                            </form>
+                        </t>
+                        <form t-elif="vuma_loyalty.get('applied_points')" method="post" action="/vuma/loyalty/apply">
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                            <button type="submit" name="remove" value="1" class="btn btn-sm btn-link px-0">
+                                Remove loyalty points
+                            </button>
+                        </form>
+                        <p t-elif="vuma_loyalty.get('points_balance') &lt;= 0" class="text-muted small mb-0">
+                            No points are available to use at this store yet. Earn points on this order once it is confirmed.
+                        </p>
+                        <p t-else="" class="text-muted small mb-0">
+                            This cart does not meet the redemption rules for this store yet.
+                        </p>
+                    </t>
+                    <p t-else="" class="text-muted small mb-0"
+                       t-out="vuma_loyalty.get('reason') or 'Vuma Loyalty is not available for this cart.'"/>
+                </div>
+            </div>
+        </xpath>
+    </template>
+</odoo>

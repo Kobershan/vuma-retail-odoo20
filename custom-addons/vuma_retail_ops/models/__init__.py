@@ -12,6 +12,10 @@ from . import product_catalogue
 from . import product_label_design
 from . import sales
 from . import customer
+from . import customer_group_allocate
+from . import supplier_groups
+from . import supplier_group_allocate
+from . import classifications
 from . import dispatch
 from . import staff_location
 from . import routes

@@ -1,0 +1,643 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Webhooks -->
+    <record id="view_webhook_endpoint_list" model="ir.ui.view">
+        <field name="name">vuma.webhook.endpoint.list</field>
+        <field name="model">vuma.webhook.endpoint</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="event"/>
+                <field name="url"/>
+                <field name="company_id"/>
+                <field name="last_status"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_webhook_endpoint_form" model="ir.ui.view">
+        <field name="name">vuma.webhook.endpoint.form</field>
+        <field name="model">vuma.webhook.endpoint</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_test" string="Send Test" type="object"
+                            class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="event"/>
+                            <field name="url"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="secret"/>
+                            <field name="timeout_seconds"/>
+                            <field name="active"/>
+                            <field name="last_status"/>
+                        </group>
+                    </group>
+                    <field name="delivery_ids" readonly="1">
+                        <list>
+                            <field name="event"/>
+                            <field name="state" widget="badge"/>
+                            <field name="attempts"/>
+                            <field name="response_code"/>
+                            <field name="last_error"/>
+                            <field name="create_date"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_webhook_endpoint" model="ir.actions.act_window">
+        <field name="name">Webhook Endpoints</field>
+        <field name="res_model">vuma.webhook.endpoint</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="view_webhook_delivery_list" model="ir.ui.view">
+        <field name="name">vuma.webhook.delivery.list</field>
+        <field name="model">vuma.webhook.delivery</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state in ('failed','dead')" decoration-success="state == 'sent'">
+                <field name="endpoint_id"/>
+                <field name="event"/>
+                <field name="state" widget="badge"/>
+                <field name="attempts"/>
+                <field name="response_code"/>
+                <field name="last_error"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_webhook_delivery_form" model="ir.ui.view">
+        <field name="name">vuma.webhook.delivery.form</field>
+        <field name="model">vuma.webhook.delivery</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_send" string="Send Now" type="object"
+                            class="btn-primary" invisible="state == 'sent'"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="endpoint_id"/>
+                        <field name="event"/>
+                        <field name="state"/>
+                        <field name="attempts"/>
+                        <field name="response_code"/>
+                        <field name="last_error"/>
+                        <field name="next_retry"/>
+                        <field name="payload"/>
+                        <field name="response_body"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_webhook_delivery" model="ir.actions.act_window">
+        <field name="name">Webhook Deliveries</field>
+        <field name="res_model">vuma.webhook.delivery</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- AP intake -->
+    <record id="view_document_intake_list" model="ir.ui.view">
+        <field name="name">vuma.document.intake.list</field>
+        <field name="model">vuma.document.intake</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="document_name"/>
+                <field name="invoice_date"/>
+                <field name="detected_amount"/>
+                <field name="state" widget="badge"/>
+                <field name="invoice_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_document_intake_form" model="ir.ui.view">
+        <field name="name">vuma.document.intake.form</field>
+        <field name="model">vuma.document.intake</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_parse_metadata" string="Parse File Name" type="object"
+                            class="btn-secondary" invisible="state != 'new'"/>
+                    <button name="action_create_bill" string="Create Draft Bill" type="object"
+                            class="btn-primary" invisible="state != 'new'"/>
+                    <button name="action_discard" string="Discard" type="object"
+                            class="btn-secondary" invisible="state != 'new'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="email_from"/>
+                            <field name="subject"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="invoice_date"/>
+                            <field name="detected_amount"/>
+                            <field name="invoice_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="document" filename="document_name"/>
+                        <field name="document_name" invisible="1"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_document_intake" model="ir.actions.act_window">
+        <field name="name">AP Document Intake</field>
+        <field name="res_model">vuma.document.intake</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Devices -->
+    <record id="view_mobile_device_list" model="ir.ui.view">
+        <field name="name">vuma.mobile.device.list</field>
+        <field name="model">vuma.mobile.device</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="device_id"/>
+                <field name="name"/>
+                <field name="user_id"/>
+                <field name="platform"/>
+                <field name="app_version"/>
+                <field name="last_seen"/>
+                <field name="wipe_requested"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_mobile_device_form" model="ir.ui.view">
+        <field name="name">vuma.mobile.device.form</field>
+        <field name="model">vuma.mobile.device</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_request_wipe" string="Request Remote Wipe" type="object"
+                            class="btn-danger" invisible="wipe_requested"/>
+                    <button name="action_cancel_wipe" string="Cancel Wipe" type="object"
+                            class="btn-secondary" invisible="not wipe_requested"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="device_id"/>
+                            <field name="name"/>
+                            <field name="user_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="platform"/>
+                        </group>
+                        <group>
+                            <field name="app_version"/>
+                            <field name="push_token"/>
+                            <field name="last_seen"/>
+                            <field name="active"/>
+                            <field name="wipe_requested"/>
+                            <field name="wipe_requested_date"/>
+                        </group>
+                    </group>
+                    <field name="notes"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_mobile_device" model="ir.actions.act_window">
+        <field name="name">Mobile Devices</field>
+        <field name="res_model">vuma.mobile.device</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="view_push_notification_list" model="ir.ui.view">
+        <field name="name">vuma.push.notification.list</field>
+        <field name="model">vuma.push.notification</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="device_id"/>
+                <field name="user_id"/>
+                <field name="title"/>
+                <field name="state" widget="badge"/>
+                <field name="attempts"/>
+                <field name="sent_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_push_notification_form" model="ir.ui.view">
+        <field name="name">vuma.push.notification.form</field>
+        <field name="model">vuma.push.notification</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_send" string="Send Now" type="object"
+                            class="btn-primary" invisible="state == 'sent'"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="device_id"/>
+                        <field name="user_id"/>
+                        <field name="title"/>
+                        <field name="body"/>
+                        <field name="payload"/>
+                        <field name="state"/>
+                        <field name="attempts"/>
+                        <field name="last_error"/>
+                        <field name="sent_date"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_push_notification" model="ir.actions.act_window">
+        <field name="name">Push Notifications</field>
+        <field name="res_model">vuma.push.notification</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Privacy / POPIA -->
+    <record id="view_privacy_request_list" model="ir.ui.view">
+        <field name="name">vuma.privacy.request.list</field>
+        <field name="model">vuma.privacy.request</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="request_type"/>
+                <field name="received_date"/>
+                <field name="due_date"/>
+                <field name="identity_verified"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_privacy_request_form" model="ir.ui.view">
+        <field name="name">vuma.privacy.request.form</field>
+        <field name="model">vuma.privacy.request</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_start" string="Start" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_generate_export" string="Generate Export" type="object"
+                            class="btn-secondary" invisible="request_type not in ('access','correction')"/>
+                    <button name="action_anonymise" string="Anonymise Data Subject" type="object"
+                            class="btn-danger" invisible="request_type != 'deletion' or state == 'completed'"/>
+                    <button name="action_complete" string="Complete" type="object"
+                            class="btn-primary" invisible="state not in ('draft','in_progress')"/>
+                    <button name="action_reject" string="Reject" type="object"
+                            class="btn-secondary" invisible="state in ('completed','rejected')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="request_type"/>
+                            <field name="received_date"/>
+                            <field name="due_date"/>
+                            <field name="identity_verified"/>
+                        </group>
+                        <group>
+                            <field name="completed_date"/>
+                            <field name="processed_by_id"/>
+                            <field name="export_filename"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="description"/>
+                        <field name="response_notes"/>
+                        <field name="export_file" filename="export_filename"
+                               invisible="not export_file"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_privacy_request" model="ir.actions.act_window">
+        <field name="name">Privacy Requests</field>
+        <field name="res_model">vuma.privacy.request</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="view_processing_activity_list" model="ir.ui.view">
+        <field name="name">vuma.data.processing.activity.list</field>
+        <field name="model">vuma.data.processing.activity</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="legal_basis"/>
+                <field name="data_subjects"/>
+                <field name="retention_period"/>
+                <field name="owner_id"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_processing_activity_form" model="ir.ui.view">
+        <field name="name">vuma.data.processing.activity.form</field>
+        <field name="model">vuma.data.processing.activity</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="legal_basis"/>
+                            <field name="data_subjects"/>
+                            <field name="owner_id"/>
+                        </group>
+                        <group>
+                            <field name="retention_period"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="purpose"/>
+                        <field name="data_categories"/>
+                        <field name="recipients"/>
+                        <field name="security_measures"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_processing_activity" model="ir.actions.act_window">
+        <field name="name">Processing Activities</field>
+        <field name="res_model">vuma.data.processing.activity</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Data quality & merge -->
+    <record id="view_data_quality_issue_list" model="ir.ui.view">
+        <field name="name">vuma.data.quality.issue.list</field>
+        <field name="model">vuma.data.quality.issue</field>
+        <field name="arch" type="xml">
+            <list decoration-warning="state == 'open'">
+                <field name="name"/>
+                <field name="issue_type"/>
+                <field name="date"/>
+                <field name="detail"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_data_quality_issue_form" model="ir.ui.view">
+        <field name="name">vuma.data.quality.issue.form</field>
+        <field name="model">vuma.data.quality.issue</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_resolve" string="Resolve" type="object"
+                            class="btn-primary" invisible="state != 'open'"/>
+                    <button name="action_ignore" string="Ignore" type="object"
+                            class="btn-secondary" invisible="state != 'open'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="issue_type"/>
+                        <field name="record_key"/>
+                        <field name="date"/>
+                        <field name="detail"/>
+                    </group>
+                    <field name="merge_request_ids"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_data_quality_issue" model="ir.actions.act_window">
+        <field name="name">Data Quality Issues</field>
+        <field name="res_model">vuma.data.quality.issue</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="view_partner_merge_request_list" model="ir.ui.view">
+        <field name="name">vuma.partner.merge.request.list</field>
+        <field name="model">vuma.partner.merge.request</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="source_partner_id"/>
+                <field name="target_partner_id"/>
+                <field name="date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_partner_merge_request_form" model="ir.ui.view">
+        <field name="name">vuma.partner.merge.request.form</field>
+        <field name="model">vuma.partner.merge.request</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_approve" string="Approve" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_apply_merge" string="Apply Merge" type="object"
+                            class="btn-primary" invisible="state != 'approved'"/>
+                    <button name="action_reject" string="Reject" type="object"
+                            class="btn-secondary" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="source_partner_id"/>
+                            <field name="target_partner_id"/>
+                            <field name="issue_id"/>
+                            <field name="source_name" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="date"/>
+                            <field name="requested_by_id"/>
+                            <field name="approved_by_id"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_partner_merge_request" model="ir.actions.act_window">
+        <field name="name">Partner Merge Requests</field>
+        <field name="res_model">vuma.partner.merge.request</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Security & delegation -->
+    <record id="view_security_audit_form" model="ir.ui.view">
+        <field name="name">vuma.security.audit.form</field>
+        <field name="model">vuma.security.audit</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="company_id"/>
+                    <field name="missing_mfa_count"/>
+                    <field name="admin_without_mfa_count"/>
+                </group>
+                <field name="line_ids" readonly="1">
+                    <list>
+                        <field name="login"/>
+                        <field name="user_id"/>
+                        <field name="is_admin"/>
+                        <field name="has_mfa"/>
+                        <field name="compliant"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_scan" string="Run Scan" type="object"
+                            class="btn-primary"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_security_audit" model="ir.actions.act_window">
+        <field name="name">Security Audit</field>
+        <field name="res_model">vuma.security.audit</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+    <record id="view_approval_delegation_list" model="ir.ui.view">
+        <field name="name">vuma.approval.delegation.list</field>
+        <field name="model">vuma.approval.delegation</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="delegator_id"/>
+                <field name="delegate_id"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="active_now"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_approval_delegation_form" model="ir.ui.view">
+        <field name="name">vuma.approval.delegation.form</field>
+        <field name="model">vuma.approval.delegation</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_activate" string="Activate" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            class="btn-secondary" invisible="state in ('cancelled','expired')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="delegator_id"/>
+                            <field name="delegate_id"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="active_now"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_approval_delegation" model="ir.actions.act_window">
+        <field name="name">Approval Delegations</field>
+        <field name="res_model">vuma.approval.delegation</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Health alerts -->
+    <record id="view_health_alert_list" model="ir.ui.view">
+        <field name="name">vuma.health.alert.list</field>
+        <field name="model">vuma.health.alert</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state == 'open' and severity == 'critical'"
+                  decoration-warning="state == 'open'">
+                <field name="name"/>
+                <field name="check_type"/>
+                <field name="severity"/>
+                <field name="date"/>
+                <field name="detail"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_health_alert_form" model="ir.ui.view">
+        <field name="name">vuma.health.alert.form</field>
+        <field name="model">vuma.health.alert</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_resolve" string="Resolve" type="object"
+                            class="btn-primary" invisible="state != 'open'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="check_type"/>
+                        <field name="severity"/>
+                        <field name="date"/>
+                        <field name="resolved_date"/>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                        <field name="detail"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_health_alert" model="ir.actions.act_window">
+        <field name="name">Health Alerts</field>
+        <field name="res_model">vuma.health.alert</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_platform_root" name="Platform &amp; Governance" sequence="91"/>
+    <menuitem id="menu_webhook_endpoint" name="Webhook Endpoints" parent="menu_platform_root"
+              action="action_webhook_endpoint" sequence="10"/>
+    <menuitem id="menu_webhook_delivery" name="Webhook Deliveries" parent="menu_platform_root"
+              action="action_webhook_delivery" sequence="20"/>
+    <menuitem id="menu_document_intake" name="AP Document Intake" parent="menu_platform_root"
+              action="action_document_intake" sequence="30"/>
+    <menuitem id="menu_mobile_device" name="Mobile Devices" parent="menu_platform_root"
+              action="action_mobile_device" sequence="40"/>
+    <menuitem id="menu_push_notification" name="Push Notifications" parent="menu_platform_root"
+              action="action_push_notification" sequence="50"/>
+    <menuitem id="menu_privacy_request" name="Privacy Requests" parent="menu_platform_root"
+              action="action_privacy_request" sequence="60"/>
+    <menuitem id="menu_processing_activity" name="Processing Activities" parent="menu_platform_root"
+              action="action_processing_activity" sequence="70"/>
+    <menuitem id="menu_data_quality" name="Data Quality Issues" parent="menu_platform_root"
+              action="action_data_quality_issue" sequence="80"/>
+    <menuitem id="menu_partner_merge" name="Partner Merge Requests" parent="menu_platform_root"
+              action="action_partner_merge_request" sequence="90"/>
+    <menuitem id="menu_security_audit" name="Security Audit" parent="menu_platform_root"
+              action="action_security_audit" sequence="100"/>
+    <menuitem id="menu_approval_delegation" name="Approval Delegations" parent="menu_platform_root"
+              action="action_approval_delegation" sequence="110"/>
+    <menuitem id="menu_health_alert" name="Health Alerts" parent="menu_platform_root"
+              action="action_health_alert" sequence="120"/>
+</odoo>

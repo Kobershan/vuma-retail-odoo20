@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Supplier groups: the supplier-side mirror of Customer Groups -->
+    <record id="view_vuma_supplier_group_list" model="ir.ui.view">
+        <field name="name">vuma.supplier.group.list</field>
+        <field name="model">vuma.supplier.group</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="discount_percent"/>
+                <field name="partner_count"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_supplier_group_form" model="ir.ui.view">
+        <field name="name">vuma.supplier.group.form</field>
+        <field name="model">vuma.supplier.group</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_vuma_allocate_suppliers" type="object"
+                            string="Allocate Suppliers" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived"
+                            bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Group name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="sequence"/>
+                            <field name="discount_percent"/>
+                        </group>
+                        <group>
+                            <field name="active"/>
+                            <field name="partner_count"/>
+                        </group>
+                    </group>
+                    <field name="description"/>
+                    <separator string="Suppliers"/>
+                    <field name="partner_ids" nolabel="1"
+                           domain="[('supplier_rank', '&gt;', 0)]">
+                        <list>
+                            <field name="name"/>
+                            <field name="ref" string="Supplier Code"/>
+                            <field name="phone"/>
+                            <field name="email"/>
+                            <field name="vuma_supplier_type"/>
+                            <field name="vuma_company_id"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vuma_supplier_group_search" model="ir.ui.view">
+        <field name="name">vuma.supplier.group.search</field>
+        <field name="model">vuma.supplier.group</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="code"/>
+                <filter string="Archived" name="inactive"
+                        domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_vuma_supplier_group" model="ir.actions.act_window">
+        <field name="name">Supplier Groups</field>
+        <field name="res_model">vuma.supplier.group</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_supplier_group_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create supplier groups
+            </p>
+            <p>
+                Groups can carry a suggested rebate or discount and are used to
+                segment suppliers for reporting, terms and account management.
+            </p>
+        </field>
+    </record>
+
+    <record id="menu_vuma_supplier_groups" model="ir.ui.menu">
+        <field name="name">Supplier Groups</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_vuma_supplier_group"/>
+        <field name="sequence">6</field>
+    </record>
+
+    <!-- Partner field integration: form, list and search show Supplier Groups -->
+    <record id="view_partner_form_vuma_supplier_groups" model="ir.ui.view">
+        <field name="name">res.partner.form.vuma.supplier.groups</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_partner_form_vuma_creditor"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='vuma_supplier_classifications']//field[@name='vuma_creditor_group_ids']" position="before">
+                <field name="vuma_supplier_group_ids" widget="many2many_tags"
+                       string="Supplier Groups"/>
+            </xpath>
+            <xpath expr="//page[@name='vuma_supplier']//div[contains(., 'Supplier Groups, Categories and Departments')]" position="replace">
+                <div class="text-muted">
+                    <b>Supplier Groups</b> are the supplier-side mirror of
+                    Customer Groups (name, code, suggested discount and
+                    members). Use the <b>Supplier Groups Board</b> under
+                    Creditors to drag several suppliers into a group at once,
+                    or the <b>Supplier Groups</b> list for allocation and
+                    management. Categories and Departments are additional
+                    account classifications.
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_partner_tree_vuma_supplier_groups" model="ir.ui.view">
+        <field name="name">res.partner.list.vuma.supplier.groups</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_partner_tree_vuma_supplier"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='vuma_creditor_group_ids']" position="before">
+                <field name="vuma_supplier_group_ids" optional="show"
+                       widget="many2many_tags" string="Supplier Groups"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_res_partner_filter_vuma_supplier_groups" model="ir.ui.view">
+        <field name="name">res.partner.search.vuma.supplier.groups</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_res_partner_filter_vuma_supplier"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='vuma_creditor_group_ids']" position="before">
+                <field name="vuma_supplier_group_ids" string="Supplier Group"
+                       filter_domain="[('vuma_supplier_group_ids', 'in', self)]"/>
+            </xpath>
+            <xpath expr="//filter[@name='vuma_group_by_creditor_group']" position="before">
+                <filter name="vuma_group_by_supplier_group" string="Supplier Group"
+                        context="{'group_by': 'vuma_supplier_group_ids'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

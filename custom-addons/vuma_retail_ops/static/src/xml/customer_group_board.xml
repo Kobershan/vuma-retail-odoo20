@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="vuma_retail_ops.ClassificationBoard">
+        <div class="o_vuma_groups_board">
+            <header class="o_vgb_header">
+                <div>
+                    <h1 t-out="this.config.title"/>
+                    <p t-out="this.config.subtitle"/>
+                </div>
+                <div class="o_vgb_actions">
+                    <form class="o_vgb_quick_create" t-on-submit.prevent="onQuickCreate">
+                        <input type="text" class="o_input"
+                               t-att-placeholder="this.config.newNamePlaceholder"
+                               t-att-value="state.newGroupName"
+                               t-att-disabled="state.creating"
+                               t-on-input="onQuickCreateInput"/>
+                        <button type="submit" class="btn btn-primary"
+                                t-att-disabled="state.creating or !state.newGroupName.trim()">
+                            <i class="fa fa-plus"/> <t t-out="this.config.addButtonLabel"/>
+                        </button>
+                    </form>
+                    <input type="text" class="o_input o_vgb_search"
+                           t-att-placeholder="this.config.searchPlaceholder"
+                           t-att-value="state.search"
+                           t-on-input="onSearchInput"/>
+                    <button type="button" class="btn btn-secondary" t-on-click="() => this.load()">
+                        <i class="fa fa-refresh"/> Refresh
+                    </button>
+                    <button type="button" class="btn btn-secondary" t-on-click="() => this.openGroups()">
+                        <t t-out="this.config.manageLabel"/>
+                    </button>
+                </div>
+            </header>
+
+            <div t-if="state.saving" class="o_vgb_status">
+                <i class="fa fa-circle-o-notch fa-spin"/> Saving change…
+            </div>
+            <div t-if="state.error" class="alert alert-danger" role="alert" t-out="state.error"/>
+
+            <div t-if="state.loading" class="o_vgb_loading">Loading…</div>
+
+            <t t-else="">
+                <div class="o_vgb_summary">
+                    Showing <strong t-out="state.shown"/> of <strong t-out="state.total"/>
+                    matching <t t-out="this.config.itemPlural"/>.
+                    <span t-if="state.truncated"> Narrow the search to see the rest.</span>
+                    <span t-if="!state.groups.length" class="o_vgb_summary_hint">
+                        No columns yet — type a name above and click
+                        <b t-out="this.config.addButtonLabel"/> to create one, then drag cards into it.
+                    </span>
+                </div>
+
+                <div class="o_vgb_selection"
+                     t-attf-class="o_vgb_selection {{ state.selectedIds.length ? 'o_vgb_selection--active' : '' }}">
+                    <span t-if="state.selectedIds.length">
+                        <strong t-out="state.selectedIds.length"/> selected — drag any selected card
+                        into a column to allocate them together.
+                    </span>
+                    <span t-else="">
+                        Tip: click cards or tick checkboxes to select several items, then drag
+                        them together.
+                    </span>
+                    <div class="o_vgb_selection_actions">
+                        <button type="button" class="btn btn-sm btn-secondary"
+                                t-on-click="() => this.selectAllVisible()">
+                            Select all shown
+                        </button>
+                        <button t-if="state.selectedIds.length" type="button"
+                                class="btn btn-sm btn-secondary"
+                                t-on-click="() => this.clearSelection()">
+                            Clear selection
+                        </button>
+                    </div>
+                </div>
+
+                <div class="o_vgb_columns">
+                    <!-- Unassigned pool -->
+                    <section t-attf-class="o_vgb_column o_vgb_column--unassigned {{ this.isDragOver(null) ? 'o_vgb_column--over' : '' }}"
+                             t-on-dragover="(ev) => this.onDragOver(ev, null)"
+                             t-on-dragleave="(ev) => this.onDragLeave(ev, null)"
+                             t-on-drop="(ev) => this.onDrop(ev, null)">
+                        <header class="o_vgb_col_head">
+                            <div class="o_vgb_col_title">
+                                <h3>Unassigned</h3>
+                                <span class="o_vgb_count" t-out="state.ungrouped.length"/>
+                            </div>
+                            <div class="o_vgb_col_desc" t-out="this.config.unassignedHint"/>
+                        </header>
+                        <div class="o_vgb_cards">
+                            <t t-foreach="state.ungrouped" t-as="item" t-key="item.id">
+                                <article draggable="true"
+                                         t-attf-class="o_vgb_card {{ this.isSelected(item) ? 'o_vgb_card--selected' : '' }} {{ this.isDragging(item) ? 'o_vgb_card--dragging' : '' }}"
+                                         t-att-data-item-id="item.id"
+                                         t-on-click="(ev) => this.onCardClick(ev, item)"
+                                         t-on-dragstart="(ev) => this.onDragStart(ev, item, null)"
+                                         t-on-dragend="() => this.onDragEnd()">
+                                    <div class="o_vgb_card_head">
+                                        <div class="o_vgb_card_select">
+                                            <input type="checkbox" class="form-check-input"
+                                                   t-att-checked="this.isSelected(item)"
+                                                   t-on-click="onCheckboxClick"
+                                                   t-on-change="(ev) => this.toggleSelection(ev, item)"/>
+                                            <strong class="o_vgb_card_name" t-out="item.name"/>
+                                        </div>
+                                        <button type="button" class="o_vgb_open" title="Open"
+                                                t-on-click="(ev) => this.onOpenClick(ev, item)">
+                                            <i class="fa fa-external-link"/>
+                                        </button>
+                                    </div>
+                                    <div t-if="item.ref" class="o_vgb_ref" t-out="item.ref"/>
+                                    <div t-if="this.itemMeta(item)" class="o_vgb_meta"
+                                         t-out="this.itemMeta(item)"/>
+                                </article>
+                            </t>
+                            <div t-if="!state.ungrouped.length" class="o_vgb_col_empty">
+                                No unassigned items match.
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- One column per classification -->
+                    <section t-foreach="state.groups" t-as="group" t-key="group.id"
+                             t-att-data-group-id="group.id"
+                             t-attf-class="o_vgb_column {{ this.isDragOver(group.id) ? 'o_vgb_column--over' : '' }}"
+                             t-on-dragover="(ev) => this.onDragOver(ev, group.id)"
+                             t-on-dragleave="(ev) => this.onDragLeave(ev, group.id)"
+                             t-on-drop="(ev) => this.onDrop(ev, group.id)">
+                        <header class="o_vgb_col_head">
+                            <div class="o_vgb_col_title">
+                                <h3 t-out="group.name"/>
+                                <span class="o_vgb_count" t-out="group.count"/>
+                            </div>
+                            <div t-if="group.code or group.meta" class="o_vgb_col_meta">
+                                <span t-if="group.code" t-out="group.code"/>
+                                <span t-if="group.meta" t-out="group.meta"/>
+                            </div>
+                            <div t-if="group.description" class="o_vgb_col_desc" t-out="group.description"/>
+                        </header>
+                        <div class="o_vgb_cards">
+                            <t t-foreach="group.items" t-as="item" t-key="item.id">
+                                <article draggable="true"
+                                         t-attf-class="o_vgb_card {{ this.isSelected(item) ? 'o_vgb_card--selected' : '' }} {{ this.isDragging(item) ? 'o_vgb_card--dragging' : '' }}"
+                                         t-att-data-item-id="item.id"
+                                         t-on-click="(ev) => this.onCardClick(ev, item)"
+                                         t-on-dragstart="(ev) => this.onDragStart(ev, item, group.id)"
+                                         t-on-dragend="() => this.onDragEnd()">
+                                    <div class="o_vgb_card_head">
+                                        <div class="o_vgb_card_select">
+                                            <input type="checkbox" class="form-check-input"
+                                                   t-att-checked="this.isSelected(item)"
+                                                   t-on-click="onCheckboxClick"
+                                                   t-on-change="(ev) => this.toggleSelection(ev, item)"/>
+                                            <strong class="o_vgb_card_name" t-out="item.name"/>
+                                        </div>
+                                        <button type="button" class="o_vgb_open" title="Open"
+                                                t-on-click="(ev) => this.onOpenClick(ev, item)">
+                                            <i class="fa fa-external-link"/>
+                                        </button>
+                                    </div>
+                                    <div t-if="item.ref" class="o_vgb_ref" t-out="item.ref"/>
+                                    <div t-if="this.itemMeta(item)" class="o_vgb_meta"
+                                         t-out="this.itemMeta(item)"/>
+                                    <div t-if="this.otherGroupNames(item, group.id).length"
+                                         class="o_vgb_more">
+                                        Also in:
+                                        <t t-foreach="this.otherGroupNames(item, group.id)" t-as="other" t-key="other">
+                                            <span class="o_vgb_tag" t-out="other"/>
+                                        </t>
+                                    </div>
+                                </article>
+                            </t>
+                            <div t-if="!group.items.length" class="o_vgb_col_empty"
+                                 t-out="this.config.emptyGroupHint"/>
+                        </div>
+                    </section>
+                </div>
+            </t>
+        </div>
+    </t>
+</templates>

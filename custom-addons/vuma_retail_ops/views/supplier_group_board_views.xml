@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Supplier group board (drag and drop allocation) -->
+    <record id="action_vuma_supplier_group_board" model="ir.actions.client">
+        <field name="name">Supplier Groups Board</field>
+        <field name="tag">vuma_retail_ops.supplier_group_board</field>
+    </record>
+
+    <record id="menu_vuma_supplier_group_board" model="ir.ui.menu">
+        <field name="name">Supplier Groups Board</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_vuma_supplier_group_board"/>
+        <field name="sequence">7</field>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_sales_rep')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_creditors')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+
+    <!-- Bulk actions on the Suppliers list -->
+    <record id="action_vuma_partner_supplier_group_add" model="ir.actions.server">
+        <field name="name">Add to Supplier Group</field>
+        <field name="model_id" ref="base.model_res_partner"/>
+        <field name="binding_model_id" ref="base.model_res_partner"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = env['vuma.supplier.group.allocate.wizard']._vuma_open_wizard(partner_ids=records.ids, mode='add')</field>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_sales_rep')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_creditors')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+
+    <record id="action_vuma_partner_supplier_group_remove" model="ir.actions.server">
+        <field name="name">Remove from Supplier Group</field>
+        <field name="model_id" ref="base.model_res_partner"/>
+        <field name="binding_model_id" ref="base.model_res_partner"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = env['vuma.supplier.group.allocate.wizard']._vuma_open_wizard(partner_ids=records.ids, mode='remove')</field>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_sales_rep')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_creditors')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+</odoo>

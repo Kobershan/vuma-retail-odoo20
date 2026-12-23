@@ -61,13 +61,12 @@ psql -h localhost -U odoo -d postgres -c "CREATE DATABASE vuma_imp_test TEMPLATE
 Open **Data Import** from the `/vuma` dashboard (or go straight to
 `/vuma/import`).
 
-1. **Drop a file** — the picker only accepts `.xls`, `.xlsx` and `.csv`.
-   A wrong extension or a renamed non-spreadsheet is rejected on both the
-   browser and the server.
+1. **Choose the company and drop a file** — under Uploads, **Upload to
+   company** is required: products, stock quantities and debtors in the file are written to that company (the choices are the companies the logged-in user is allowed to use). The file picker only accepts `.xls`, `.xlsx` and `.csv`. A wrong extension or a renamed non-spreadsheet is rejected on both the browser and the server.
 2. **Check the header row** — the page shows which row was detected as the
-   header and how many data rows follow. The schema (Products or Debtors)
-   is detected from the column names; you can switch it, and Auto-Map runs
-   again.
+   header and how many data rows follow. The schema (Products, Debtors or
+   Creditors) is detected from the column names; you can switch it, and
+   Auto-Map runs again.
 3. **Review the mapping** — the left column is what the file calls each
    column, the right is the Odoo field it feeds. Badges show where each
    suggestion came from:
@@ -105,9 +104,10 @@ header row (`name` + `schema_type`):
   mapping under a name; saving again with the same name replaces it.
 * A successful commit bumps the profile's *uses* and *last used* so the
   next matching file picks the freshest profile.
-* Two profiles ship with the module (`noupdate`, seeded once): **Arch
-  Products** and **Arch Debtors**. A new customer ERP only needs one
-  mapping created; every later upload from that source auto-fills.
+* Three profiles ship with the module (`noupdate`, seeded once): **Arch
+  Products**, **Arch Debtors** and **Arch Creditors**. A new customer ERP
+  only needs one mapping created; every later upload from that source
+  auto-fills.
 
 ---
 
@@ -136,7 +136,10 @@ header row (`name` + `schema_type`):
 
 | Target field | Odoo field | Notes |
 | --- | --- | --- |
-| `customer_code` | `ref` | **upsert key**; an unknown code always creates — never a name guess |
+| `customer_code` | `ref` | **upsert key** — the **Debtor / Account Number** on the customer's Customer tab and searchable by account number; an unknown code always creates — never a name guess |
+| — (upload company) | `vuma_company_id` | Reference company selected under Uploads (Trade Rite / Siyaya DC). Shown as the **Company** column in the customer list; the debtor stays shared across both companies for mixed baskets |
+| `route_area` | `vuma_area_id` | Area / Zone (find-or-create from `Area`, `Zone`, `Region`, `Territory`, `Route Area` columns) |
+| `route` | `vuma_route_id` | Customer Route (find-or-create inside the area from `Route`, `Route Name`, `Sales Route`, `Delivery Route`); the route's team and default salesperson apply to the customer |
 | `business_name` | `name` | required to create; also the fallback key when no code is mapped (several partners with the same name = per-row error, nothing guessed) |
 | `contact_person` | first child partner `type='contact'` | created/renamed whenever the row carries a contact name; the row's `email` is handed to the child — without one the contact is skipped with a warning (`vuma_retail_ops` requires an e-mail on customer contacts). `is_company` itself is Odoo 20's stored VAT-based compute and is left to Odoo |
 | `phone` / `mobile` / `email` / `vat` / `street` / `city` / `zip` | same names | |
@@ -148,6 +151,43 @@ header row (`name` + `schema_type`):
 New debtors get `customer_rank = 1`. Rows are matched by `ref` first and
 fall back to an exact top-level name match only when the row carries no
 code.
+
+### Creditors (`res.partner`, supplier side)
+
+The **Creditors** tab upserts suppliers and stores the same `vuma_company_id`
+reference (shown as **Company** in the supplier list) without restricting the
+account to one company.
+
+| Target field | Odoo field | Notes |
+| --- | --- | --- |
+| `supplier_code` | `ref` | **upsert key**; `Supplier Code`, `Supplier No`, `Creditor Code`, `Vendor Code` and Arch's `Number` map here |
+| `business_name` | `name` | required to create; fallback exact matching only among existing suppliers when no code is mapped |
+| `contact_person` | first child contact | Contact 1; same contact handling as debtors (supplier contacts do not require an email) |
+| `contact_2_name` … `contact_15_name` | child contact 2 … 15 | Extra supplier contacts, up to 15 per supplier |
+| `contact_N_email`, `contact_N_phone`, `contact_N_work_number`, `contact_N_mobile`, `contact_N_fax`, `contact_N_position`, `contact_N_notes` | child contact fields | Per-contact email, phone, work number, mobile, fax, job title and notes |
+| `phone`, `mobile`, `work_number`, `fax`, `email`, `vat`, `street`, `city`, `zip` | same names | `fax`, `mobile` and `work_number` are new partner fields |
+| `creditor_group` | `vuma_creditor_group_ids` and `vuma_supplier_group_ids` | Find-or-create Supplier Group and Creditor Group classification; `Group Name` wins over `Group` |
+| `supplier_type` | `vuma_supplier_type` | `Direct` / `Supplier` / `Creditor` → Direct Supplier; `Buying Group` / `Group` → Buying Group |
+| `currency` | `vuma_import_currency` and `property_purchase_currency_id` | Raw currency code kept for reference; existing `res.currency` linked as Supplier Currency |
+| `exchange_rate` | `vuma_import_exchange_rate` | Reference figure only; accounting currency rates are not changed |
+| `current_balance` | `vuma_import_opening_balance` | reference figure only |
+| `supplier_credit_limit` | `vuma_supplier_credit_limit` | credit limit the supplier extends to us |
+| `payment_terms` | `property_supplier_payment_term_id` | find-or-create payment term |
+| `notes` | `comment` | |
+| `pcn_sort` | `vuma_pcn_sort` | reference value from the Arch `PCNSort` column |
+| — (upload company) | `vuma_company_id` | Stamped on the supplier and its child contacts; shown as the **Company** column in the import preview and supplier list |
+
+New creditors get `supplier_rank = 1`. If a supplier code already exists on a
+customer record, the same partner is updated and marked as a supplier too.
+
+The Arch supplier export maps as:
+`Number → supplier_code`, `Account Name → business_name`, `Contact1 → contact_person`,
+`Contact2 → contact_2_name`, `Group` / `Group Name → creditor_group` (Group Name
+wins), `Type → supplier_type`, `Telephone No → phone`, `Fax No → fax`,
+`Currency → currency`, `Exchange Rate → exchange_rate`,
+`Total Balance → current_balance`, `PCNSort → pcn_sort`. The upload company is
+appended to the preview as the **Company** column and stored on every
+imported supplier and contact.
 
 ### Cleaning rules
 
@@ -197,11 +237,11 @@ All routes are `auth='user'` + the group gate; JSON bodies where noted.
 | Method | Route | Body / query | Returns |
 | --- | --- | --- | --- |
 | GET | `/vuma/import` | — | the page |
-| POST | `/vuma/import/upload` | multipart `file` | `{fileId, schemaType, headerRow, headers, rowCount, mapping, confidences, profile, preview, targets, groups, warnings}` |
+| POST | `/vuma/import/upload` | multipart `file`, optional `company_id` | `{fileId, schemaType, headerRow, headers, rowCount, mapping, confidences, profile, preview, targets, groups, warnings}` |
 | GET | `/vuma/import/schema` | `?schema_type=product\|debtor` | target field list with groups/required flags |
 | POST | `/vuma/import/automap` | `{fileId, schemaType, profileId?}` | same payload shape as upload |
 | POST | `/vuma/import/preview` | `{fileId, columnMappings}` | `{columns, rows}` (first 5, transformed) |
-| POST | `/vuma/import/commit` | `{fileId, columnMappings}` | `{created, updated, skipped, errorCount, errors[], warnings[]}` |
+| POST | `/vuma/import/commit` | `{fileId, companyId, columnMappings}` | `{created, updated, skipped, company, companyId, errorCount, errors[], warnings[]}` |
 | GET | `/vuma/import/profiles` | `?schema_type=` | `{profiles: [{id, name, sourceSystem, useCount}]}` |
 | POST | `/vuma/import/profiles/save` | `{fileId, name, sourceSystem, schemaType, columnMappings}` | `{profile: {id, name, sourceSystem}}` |
 | POST | `/vuma/import/profiles/delete` | `{id}` | `{deleted: true}` |
@@ -221,19 +261,20 @@ custom-addons/vuma_import_middleware/
 ├── controllers/
 │   └── main.py                           # page + upload/schema/automap/preview/commit/profiles endpoints
 ├── models/
-│   ├── import_fields.py                  # vuma_parent_barcode, vuma_import_opening_balance
+│   ├── import_fields.py                  # vuma_parent_barcode, vuma_import_opening_balance, fax/mobile/work_number, supplier import reference fields
 │   ├── import_mapping.py                 # vuma.import.profile + .line, unique(name, schema_type)
 │   └── import_file.py                    # vuma.import.file: upload, automap, preview, commit
 ├── utils/
 │   ├── spreadsheet.py                    # format detect, read, header detection, row cap
 │   └── transform.py                      # schemas, default rules, cleaning, auto-map, profile match
 ├── data/
-│   └── arch_mappings.xml                 # seeded Arch Products / Arch Debtors profiles (noupdate)
+│   └── arch_mappings.xml                 # seeded Arch Products / Arch Debtors / Arch Creditors profiles (noupdate)
 ├── security/
 │   └── ir.access.csv                     # 3 models × 5 groups
 ├── views/
 │   ├── import_menus.xml                  # dashboard tile + menu (group_ids)
-│   └── import_templates.xml              # /vuma/import page (server-rendered)
+│   ├── import_templates.xml              # /vuma/import page (server-rendered)
+│   └── partner_import_views.xml          # supplier contact list on the Creditor tab
 ├── static/src/
 │   ├── css/import_app.css                # all component styles (vi-* classes)
 │   └── js/
@@ -260,3 +301,10 @@ the `vi-*` classes so there is no flash of unstyled content.
 * Constraints use `models.Constraint(...)` instead of `_sql_constraints`.
 * Tests are tagged `@tagged('post_install', '-at_install', MODULE)` and
   use `HttpCase.url_open(..., files=..., json=...)` for the HTTP layer.
+
+---
+
+## Company columns in the tables after upload
+
+* **Products / Stock on Hand** — the product owner is the company selected under Uploads. The **Company** column is shown by default in the product list and stock quant / On Hand lists, with a Company search field and group-by.
+* **Customers / Debtors and Creditors** — the **Company** column in the list shows the stored upload-company reference (`res.partner.vuma_company_id`), with Company in the search filters and group-by. Accounts stay shared across Trade Rite and Siyaya DC so mixed baskets can use either company.

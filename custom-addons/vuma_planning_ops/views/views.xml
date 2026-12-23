@@ -1,0 +1,489 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Demand Forecast -->
+    <record id="view_demand_forecast_list" model="ir.ui.view">
+        <field name="name">vuma.demand.forecast.list</field>
+        <field name="model">vuma.demand.forecast</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="warehouse_id"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="method"/>
+                <field name="total_forecast_qty"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_demand_forecast_form" model="ir.ui.view">
+        <field name="name">vuma.demand.forecast.form</field>
+        <field name="model">vuma.demand.forecast</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compute" string="Compute" type="object"
+                            class="btn-primary" invisible="state not in ('draft','computed')"/>
+                    <button name="action_approve" string="Approve" type="object"
+                            class="btn-primary" invisible="state != 'computed'"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            class="btn-secondary" invisible="state in ('approved','cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="warehouse_id"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                        </group>
+                        <group>
+                            <field name="lookback_days"/>
+                            <field name="method"/>
+                            <field name="seasonality_factor"/>
+                            <field name="total_forecast_qty"/>
+                        </group>
+                    </group>
+                    <field name="line_ids" readonly="state == 'approved'">
+                        <list>
+                            <field name="product_id"/>
+                            <field name="historical_qty"/>
+                            <field name="avg_daily"/>
+                            <field name="seasonality_factor"/>
+                            <field name="forecast_qty"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_demand_forecast" model="ir.actions.act_window">
+        <field name="name">Demand Forecasts</field>
+        <field name="res_model">vuma.demand.forecast</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Replenishment -->
+    <record id="view_replenishment_run_list" model="ir.ui.view">
+        <field name="name">vuma.replenishment.run.list</field>
+        <field name="model">vuma.replenishment.run</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="warehouse_id"/>
+                <field name="source_warehouse_id"/>
+                <field name="run_type"/>
+                <field name="date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_replenishment_run_form" model="ir.ui.view">
+        <field name="name">vuma.replenishment.run.form</field>
+        <field name="model">vuma.replenishment.run</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_propose" string="Propose" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_approve" string="Approve" type="object"
+                            class="btn-primary" invisible="state != 'proposed'"/>
+                    <button name="action_create_orders" string="Create Orders" type="object"
+                            class="btn-primary" invisible="state != 'approved'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="warehouse_id"/>
+                            <field name="source_warehouse_id"/>
+                        </group>
+                        <group>
+                            <field name="run_type"/>
+                            <field name="date"/>
+                            <field name="forecast_id"/>
+                            <field name="safety_factor"/>
+                        </group>
+                    </group>
+                    <field name="line_ids" readonly="state not in ('draft','proposed')">
+                        <list>
+                            <field name="product_id"/>
+                            <field name="on_hand"/>
+                            <field name="incoming_qty"/>
+                            <field name="avg_daily"/>
+                            <field name="lead_time_days"/>
+                            <field name="safety_stock"/>
+                            <field name="suggested_qty"/>
+                            <field name="route_type"/>
+                            <field name="supplier_id"/>
+                            <field name="unit_cost"/>
+                            <field name="purchase_order_id"/>
+                            <field name="picking_id"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_replenishment_run" model="ir.actions.act_window">
+        <field name="name">Replenishment Runs</field>
+        <field name="res_model">vuma.replenishment.run</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Repack -->
+    <record id="view_repack_order_list" model="ir.ui.view">
+        <field name="name">vuma.repack.order.list</field>
+        <field name="model">vuma.repack.order</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date"/>
+                <field name="source_product_id"/>
+                <field name="source_qty"/>
+                <field name="output_product_id"/>
+                <field name="actual_output_qty"/>
+                <field name="loss_qty"/>
+                <field name="total_cost" sum="Repack Cost"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_repack_order_form" model="ir.ui.view">
+        <field name="name">vuma.repack.order.form</field>
+        <field name="model">vuma.repack.order</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_done" string="Complete Repack" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            class="btn-secondary" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="warehouse_id"/>
+                            <field name="date"/>
+                            <field name="source_location_id"/>
+                            <field name="dest_location_id"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="packaging_cost"/>
+                            <field name="labour_cost"/>
+                            <field name="total_cost"/>
+                            <field name="unit_cost"/>
+                        </group>
+                    </group>
+                    <group string="Source">
+                        <group>
+                            <field name="source_product_id"/>
+                            <field name="source_lot_id"/>
+                            <field name="source_qty"/>
+                        </group>
+                        <group string="Output">
+                            <field name="output_product_id"/>
+                            <field name="output_lot_id"/>
+                            <field name="expected_output_qty"/>
+                            <field name="actual_output_qty"/>
+                            <field name="loss_qty"/>
+                        </group>
+                    </group>
+                    <field name="notes"/>
+                    <notebook>
+                        <page string="Stock Moves"><field name="move_ids" readonly="1"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_repack_order" model="ir.actions.act_window">
+        <field name="name">Repack Orders</field>
+        <field name="res_model">vuma.repack.order</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Putaway rules -->
+    <record id="view_putaway_rule_list" model="ir.ui.view">
+        <field name="name">vuma.putaway.rule.list</field>
+        <field name="model">vuma.putaway.rule</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="product_id"/>
+                <field name="product_category_id"/>
+                <field name="location_id"/>
+                <field name="dest_location_id"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_putaway_rule_form" model="ir.ui.view">
+        <field name="name">vuma.putaway.rule.form</field>
+        <field name="model">vuma.putaway.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                        <field name="sequence"/>
+                        <field name="product_id"/>
+                        <field name="product_category_id"/>
+                        <field name="location_id"/>
+                        <field name="dest_location_id"/>
+                        <field name="active"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_putaway_rule" model="ir.actions.act_window">
+        <field name="name">Vuma Putaway Rules</field>
+        <field name="res_model">vuma.putaway.rule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="view_putaway_wizard_form" model="ir.ui.view">
+        <field name="name">vuma.putaway.wizard.form</field>
+        <field name="model">vuma.putaway.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="picking_id"/>
+                    <field name="apply"/>
+                </group>
+                <field name="line_ids" readonly="1">
+                    <list>
+                        <field name="product_id"/>
+                        <field name="quantity"/>
+                        <field name="current_location_id"/>
+                        <field name="suggested_location_id"/>
+                        <field name="rule_id"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_suggest" string="Suggest" type="object"
+                            class="btn-secondary"/>
+                    <button name="action_apply" string="Apply Putaway" type="object"
+                            class="btn-primary"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_putaway_wizard" model="ir.actions.act_window">
+        <field name="name">Apply Directed Putaway</field>
+        <field name="res_model">vuma.putaway.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Stock ageing -->
+    <record id="view_stock_ageing_list" model="ir.ui.view">
+        <field name="name">vuma.stock.ageing.list</field>
+        <field name="model">vuma.stock.ageing</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="age_bucket == '90_plus'" decoration-warning="age_bucket == '61_90'">
+                <field name="product_id"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="location_id"/>
+                <field name="lot_id"/>
+                <field name="quantity" sum="Quantity"/>
+                <field name="unit_cost"/>
+                <field name="value" sum="Value"/>
+                <field name="in_date"/>
+                <field name="age_days"/>
+                <field name="age_bucket"/>
+                <field name="last_move_date"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_stock_ageing_pivot" model="ir.ui.view">
+        <field name="name">vuma.stock.ageing.pivot</field>
+        <field name="model">vuma.stock.ageing</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="age_bucket" type="row"/>
+                <field name="product_id" type="row"/>
+                <field name="quantity" type="measure"/>
+                <field name="value" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="view_stock_ageing_search" model="ir.ui.view">
+        <field name="name">vuma.stock.ageing.search</field>
+        <field name="model">vuma.stock.ageing</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <filter name="90_plus" string="90+ Days"
+                        domain="[('age_bucket','=','90_plus')]"/>
+                <group>
+                    <filter name="group_bucket" string="Age Bucket" context="{'group_by':'age_bucket'}"/>
+                    <filter name="group_product" string="Product" context="{'group_by':'product_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_stock_ageing" model="ir.actions.act_window">
+        <field name="name">Stock Ageing</field>
+        <field name="res_model">vuma.stock.ageing</field>
+        <field name="view_mode">list,pivot</field>
+    </record>
+
+    <!-- Inherited views -->
+    <record id="view_location_form_planning" model="ir.ui.view">
+        <field name="name">stock.location.planning.form</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="Slotting">
+                    <group>
+                        <field name="vuma_zone"/>
+                        <field name="vuma_aisle"/>
+                        <field name="vuma_rack"/>
+                        <field name="vuma_bin"/>
+                    </group>
+                    <group>
+                        <field name="vuma_pick_sequence"/>
+                        <field name="vuma_capacity"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_route_plan_planning" model="ir.ui.view">
+        <field name="name">vuma.route.plan.planning.form</field>
+        <field name="model">vuma.route.plan</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_vuma_route_plan_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_optimise_stops" string="Optimise Stops"
+                        type="object" class="btn-secondary"
+                        invisible="state not in ('draft','planned')"/>
+            </xpath>
+            <xpath expr="//sheet/group[1]" position="inside">
+                <group string="Optimisation">
+                    <field name="vuma_depot_latitude"/>
+                    <field name="vuma_depot_longitude"/>
+                    <field name="vuma_total_distance_km"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="stock_package_view_form_planning" model="ir.ui.view">
+        <field name="name">stock.package.planning.form</field>
+        <field name="model">stock.package</field>
+        <field name="inherit_id" ref="stock.stock_package_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_close_pallet" string="Close Pallet" type="object"
+                        invisible="vuma_pallet_state != 'open'"/>
+                <button name="action_ship_pallet" string="Ship Pallet" type="object"
+                        invisible="vuma_pallet_state != 'closed'"/>
+                <button name="action_reopen_pallet" string="Reopen" type="object"
+                        invisible="vuma_pallet_state == 'open'"/>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
+                <group string="Pallet Control">
+                    <group>
+                        <field name="vuma_pallet_code"/>
+                        <field name="vuma_pallet_state"/>
+                        <field name="vuma_sealed"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Fleet costs -->
+    <record id="view_fleet_cost_list" model="ir.ui.view">
+        <field name="name">vuma.fleet.cost.list</field>
+        <field name="model">vuma.fleet.cost</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="vehicle_id"/>
+                <field name="date"/>
+                <field name="cost_type"/>
+                <field name="amount" sum="Amount"/>
+                <field name="odometer"/>
+                <field name="expiry_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_fleet_cost_form" model="ir.ui.view">
+        <field name="name">vuma.fleet.cost.form</field>
+        <field name="model">vuma.fleet.cost</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_confirm" string="Confirm" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            class="btn-secondary" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="vehicle_id"/>
+                            <field name="date"/>
+                            <field name="cost_type"/>
+                            <field name="amount"/>
+                            <field name="odometer"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="supplier_id"/>
+                            <field name="document_ref"/>
+                            <field name="expiry_date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="attachment" filename="attachment_name"/>
+                        <field name="attachment_name" invisible="1"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_fleet_cost" model="ir.actions.act_window">
+        <field name="name">Fleet Costs</field>
+        <field name="res_model">vuma.fleet.cost</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_planning_root" name="Planning &amp; Warehouse" sequence="88"/>
+    <menuitem id="menu_demand_forecast" name="Demand Forecasts" parent="menu_planning_root"
+              action="action_demand_forecast" sequence="10"/>
+    <menuitem id="menu_replenishment_run" name="Replenishment Runs" parent="menu_planning_root"
+              action="action_replenishment_run" sequence="20"/>
+    <menuitem id="menu_repack_order" name="Repack Orders" parent="menu_planning_root"
+              action="action_repack_order" sequence="30"/>
+    <menuitem id="menu_putaway_rule" name="Putaway Rules" parent="menu_planning_root"
+              action="action_putaway_rule" sequence="40"/>
+    <menuitem id="menu_stock_ageing" name="Stock Ageing" parent="menu_planning_root"
+              action="action_stock_ageing" sequence="50"/>
+    <menuitem id="menu_fleet_cost" name="Fleet Costs" parent="menu_planning_root"
+              action="action_fleet_cost" sequence="60"/>
+</odoo>

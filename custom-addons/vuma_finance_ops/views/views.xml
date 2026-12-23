@@ -1,0 +1,680 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Accruals -->
+    <record id="view_accrual_list" model="ir.ui.view">
+        <field name="name">vuma.accrual.list</field>
+        <field name="model">vuma.accrual</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="accrual_type"/>
+                <field name="partner_id"/>
+                <field name="description"/>
+                <field name="start_date"/>
+                <field name="end_date"/>
+                <field name="amount" sum="Amount"/>
+                <field name="posted_amount" sum="Posted"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_accrual_form" model="ir.ui.view">
+        <field name="name">vuma.accrual.form</field>
+        <field name="model">vuma.accrual</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_confirm" string="Confirm" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_post_due" string="Post Due" type="object"
+                            class="btn-primary" invisible="state != 'running'"/>
+                    <button name="action_post_all" string="Post All" type="object"
+                            class="btn-secondary" invisible="state != 'running'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="accrual_type"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="partner_id"/>
+                            <field name="start_date"/>
+                            <field name="end_date"/>
+                            <field name="journal_id"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="amount"/>
+                            <field name="posted_amount"/>
+                            <field name="remaining_amount"/>
+                            <field name="expense_account_id"/>
+                            <field name="balance_account_id"/>
+                            <field name="offset_account_id"
+                                   invisible="accrual_type == 'accrual_expense'"/>
+                            <field name="initial_move_id"/>
+                        </group>
+                    </group>
+                    <field name="description"/>
+                    <field name="line_ids" readonly="1">
+                        <list>
+                            <field name="date"/>
+                            <field name="amount"/>
+                            <field name="state" widget="badge"/>
+                            <field name="move_id"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_accrual" model="ir.actions.act_window">
+        <field name="name">Accruals &amp; Prepayments</field>
+        <field name="res_model">vuma.accrual</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Intercompany -->
+    <record id="view_intercompany_list" model="ir.ui.view">
+        <field name="name">vuma.intercompany.recharge.list</field>
+        <field name="model">vuma.intercompany.recharge</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date"/>
+                <field name="from_company_id"/>
+                <field name="to_company_id"/>
+                <field name="description"/>
+                <field name="amount" sum="Amount"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_intercompany_form" model="ir.ui.view">
+        <field name="name">vuma.intercompany.recharge.form</field>
+        <field name="model">vuma.intercompany.recharge</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_post" string="Post Invoice &amp; Bill" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="from_company_id"/>
+                            <field name="to_company_id"/>
+                            <field name="date"/>
+                            <field name="description"/>
+                            <field name="amount"/>
+                        </group>
+                        <group>
+                            <field name="income_account_id"/>
+                            <field name="expense_account_id"/>
+                            <field name="invoice_id"/>
+                            <field name="bill_id"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_intercompany" model="ir.actions.act_window">
+        <field name="name">Intercompany Recharges</field>
+        <field name="res_model">vuma.intercompany.recharge</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Bank rules -->
+    <record id="view_bank_rule_list" model="ir.ui.view">
+        <field name="name">vuma.bank.rule.list</field>
+        <field name="model">vuma.bank.rule</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="journal_id"/>
+                <field name="direction"/>
+                <field name="match_text"/>
+                <field name="partner_id"/>
+                <field name="counterpart_account_id"/>
+                <field name="amount_min"/>
+                <field name="amount_max"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_bank_rule_form" model="ir.ui.view">
+        <field name="name">vuma.bank.rule.form</field>
+        <field name="model">vuma.bank.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                        <field name="journal_id"/>
+                        <field name="direction"/>
+                        <field name="match_text"/>
+                        <field name="partner_id"/>
+                        <field name="counterpart_account_id"/>
+                        <field name="amount_min"/>
+                        <field name="amount_max"/>
+                        <field name="sequence"/>
+                        <field name="active"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_bank_rule" model="ir.actions.act_window">
+        <field name="name">Bank Coding Rules</field>
+        <field name="res_model">vuma.bank.rule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Close checklist -->
+    <record id="view_close_template_list" model="ir.ui.view">
+        <field name="name">vuma.close.template.list</field>
+        <field name="model">vuma.close.template</field>
+        <field name="arch" type="xml">
+            <list><field name="name"/><field name="company_id"/><field name="active"/></list>
+        </field>
+    </record>
+    <record id="view_close_template_form" model="ir.ui.view">
+        <field name="name">vuma.close.template.form</field>
+        <field name="model">vuma.close.template</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                        <field name="active"/>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="sequence"/>
+                            <field name="name"/>
+                            <field name="blocker"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_close_template" model="ir.actions.act_window">
+        <field name="name">Close Templates</field>
+        <field name="res_model">vuma.close.template</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="view_close_period_list" model="ir.ui.view">
+        <field name="name">vuma.close.period.list</field>
+        <field name="model">vuma.close.period</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="due_date"/>
+                <field name="progress"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_close_period_form" model="ir.ui.view">
+        <field name="name">vuma.close.period.form</field>
+        <field name="model">vuma.close.period</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_load_template" string="Load Checklist" type="object"
+                            class="btn-secondary" invisible="state == 'closed'"/>
+                    <button name="action_start" string="Start Close" type="object"
+                            class="btn-primary" invisible="state != 'open'"/>
+                    <button name="action_close" string="Close Period" type="object"
+                            class="btn-primary" invisible="state != 'in_progress'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="due_date"/>
+                        </group>
+                        <group>
+                            <field name="template_id"/>
+                            <field name="progress"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="sequence"/>
+                            <field name="name"/>
+                            <field name="blocker"/>
+                            <field name="owner_id"/>
+                            <field name="done"/>
+                            <field name="done_by_id" readonly="1"/>
+                            <field name="done_date" readonly="1"/>
+                            <field name="notes"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_close_period" model="ir.actions.act_window">
+        <field name="name">Month-End Close</field>
+        <field name="res_model">vuma.close.period</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Consolidation wizard -->
+    <record id="view_consolidation_wizard_form" model="ir.ui.view">
+        <field name="name">vuma.consolidation.wizard.form</field>
+        <field name="model">vuma.consolidation.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="company_ids" widget="many2many_tags"/>
+                    <field name="date_from"/>
+                    <field name="date_to"/>
+                    <field name="include_eliminations"/>
+                </group>
+                <group string="Totals">
+                    <group>
+                        <field name="revenue_gross"/>
+                        <field name="revenue_net"/>
+                        <field name="expense_gross"/>
+                        <field name="expense_net"/>
+                        <field name="net_profit"/>
+                    </group>
+                    <group>
+                        <field name="total_assets"/>
+                        <field name="total_liabilities"/>
+                        <field name="total_equity"/>
+                    </group>
+                </group>
+                <field name="line_ids" readonly="1">
+                    <list>
+                        <field name="account_code"/>
+                        <field name="account_name"/>
+                        <field name="category"/>
+                        <field name="gross_balance"/>
+                        <field name="elimination"/>
+                        <field name="net_balance"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_compute" string="Compute Consolidation" type="object"
+                            class="btn-primary"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_consolidation_wizard" model="ir.actions.act_window">
+        <field name="name">Group Consolidation</field>
+        <field name="res_model">vuma.consolidation.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Dunning rules -->
+    <record id="view_dunning_rule_list" model="ir.ui.view">
+        <field name="name">vuma.dunning.rule.list</field>
+        <field name="model">vuma.dunning.rule</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="days_overdue_min"/>
+                <field name="days_overdue_max"/>
+                <field name="letter_type"/>
+                <field name="cooldown_days"/>
+                <field name="auto_send"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_dunning_rule_form" model="ir.ui.view">
+        <field name="name">vuma.dunning.rule.form</field>
+        <field name="model">vuma.dunning.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_generate_letters" string="Run Now" type="object"
+                            class="btn-primary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                        <field name="sequence"/>
+                        <field name="days_overdue_min"/>
+                        <field name="days_overdue_max"/>
+                        <field name="letter_type"/>
+                        <field name="cooldown_days"/>
+                        <field name="auto_send"/>
+                        <field name="active"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_dunning_rule" model="ir.actions.act_window">
+        <field name="name">Dunning Rules</field>
+        <field name="res_model">vuma.dunning.rule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Payment plans -->
+    <record id="view_payment_plan_list" model="ir.ui.view">
+        <field name="name">vuma.payment.plan.list</field>
+        <field name="model">vuma.payment.plan</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="total_amount" sum="Total"/>
+                <field name="paid_amount" sum="Paid"/>
+                <field name="instalment_count"/>
+                <field name="start_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_payment_plan_form" model="ir.ui.view">
+        <field name="name">vuma.payment.plan.form</field>
+        <field name="model">vuma.payment.plan</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_generate_schedule" string="Generate Schedule" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_mark_done" string="Mark Done" type="object"
+                            class="btn-secondary" invisible="state != 'active'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="invoice_ids" widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <field name="total_amount"/>
+                            <field name="instalment_count"/>
+                            <field name="start_date"/>
+                            <field name="period_days"/>
+                            <field name="paid_amount"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="due_date"/>
+                            <field name="amount"/>
+                            <field name="paid"/>
+                            <field name="paid_date"/>
+                            <button name="action_mark_paid" string="Mark Paid" type="object"
+                                    class="btn-link" invisible="paid"/>
+                        </list>
+                    </field>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_payment_plan" model="ir.actions.act_window">
+        <field name="name">Payment Plans</field>
+        <field name="res_model">vuma.payment.plan</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Treasury -->
+    <record id="view_treasury_list" model="ir.ui.view">
+        <field name="name">vuma.treasury.facility.list</field>
+        <field name="model">vuma.treasury.facility</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="facility_type"/>
+                <field name="bank_partner_id"/>
+                <field name="limit_amount" sum="Limit"/>
+                <field name="drawn_amount" sum="Drawn"/>
+                <field name="available_amount" sum="Available"/>
+                <field name="maturity_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_treasury_form" model="ir.ui.view">
+        <field name="name">vuma.treasury.facility.form</field>
+        <field name="model">vuma.treasury.facility</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_close" string="Close Facility" type="object"
+                            class="btn-secondary" invisible="state != 'active'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="facility_type"/>
+                            <field name="bank_partner_id"/>
+                            <field name="interest_rate"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="limit_amount"/>
+                            <field name="drawn_amount"/>
+                            <field name="available_amount"/>
+                            <field name="start_date"/>
+                            <field name="maturity_date"/>
+                            <field name="next_review_date"/>
+                        </group>
+                    </group>
+                    <field name="covenant_notes"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_treasury" model="ir.actions.act_window">
+        <field name="name">Treasury Facilities</field>
+        <field name="res_model">vuma.treasury.facility</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Budget variance wizard -->
+    <record id="view_budget_variance_form" model="ir.ui.view">
+        <field name="name">vuma.budget.variance.form</field>
+        <field name="model">vuma.budget.variance</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="company_id"/>
+                    <field name="budget_id"/>
+                    <field name="threshold_percent"/>
+                </group>
+                <field name="line_ids" readonly="1">
+                    <list>
+                        <field name="budget_id"/>
+                        <field name="account_id"/>
+                        <field name="description"/>
+                        <field name="budget_amount"/>
+                        <field name="actual_amount"/>
+                        <field name="variance"/>
+                        <field name="variance_percent"/>
+                    </list>
+                </field>
+                <footer>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_budget_variance" model="ir.actions.act_window">
+        <field name="name">Budget Variance</field>
+        <field name="res_model">vuma.budget.variance</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- FX exposure -->
+    <record id="view_fx_exposure_form" model="ir.ui.view">
+        <field name="name">vuma.fx.exposure.form</field>
+        <field name="model">vuma.fx.exposure</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="company_id"/>
+                    <field name="date_to"/>
+                </group>
+                <field name="line_ids" readonly="1">
+                    <list>
+                        <field name="currency_id"/>
+                        <field name="receivable"/>
+                        <field name="payable"/>
+                        <field name="net"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_compute" string="Compute Exposure" type="object"
+                            class="btn-primary"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_fx_exposure" model="ir.actions.act_window">
+        <field name="name">FX Exposure</field>
+        <field name="res_model">vuma.fx.exposure</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- GRNI -->
+    <record id="view_grni_form" model="ir.ui.view">
+        <field name="name">vuma.grni.report.form</field>
+        <field name="model">vuma.grni.report</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="company_id"/>
+                    <field name="date_to"/>
+                    <field name="total_amount"/>
+                </group>
+                <field name="line_ids" readonly="1">
+                    <list>
+                        <field name="purchase_order_id"/>
+                        <field name="partner_id"/>
+                        <field name="product_id"/>
+                        <field name="qty_received"/>
+                        <field name="qty_billed"/>
+                        <field name="unbilled_qty"/>
+                        <field name="unit_price"/>
+                        <field name="accrual_amount" sum="GRNI"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_compute" string="Compute GRNI" type="object"
+                            class="btn-primary"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_grni" model="ir.actions.act_window">
+        <field name="name">Goods Received Not Invoiced</field>
+        <field name="res_model">vuma.grni.report</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Inherited: fixed asset -->
+    <record id="view_fixed_asset_finance_form" model="ir.ui.view">
+        <field name="name">vuma.fixed.asset.finance.form</field>
+        <field name="model">vuma.fixed.asset</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_fixed_asset_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_record_impairment" string="Record Impairment"
+                        type="object" class="btn-secondary"
+                        invisible="state != 'running' or not impairment_amount"/>
+            </xpath>
+            <xpath expr="//notebook" position="before">
+                <group string="Tax &amp; Impairment">
+                    <group>
+                        <field name="tax_wear_tear_rate"/>
+                        <field name="annual_tax_allowance"/>
+                        <field name="impairment_amount"/>
+                        <field name="impairment_account_id"/>
+                    </group>
+                    <group>
+                        <field name="disposal_date"/>
+                        <field name="disposal_proceeds"/>
+                        <field name="disposal_proceeds_account_id"/>
+                        <field name="gain_loss_account_id"/>
+                        <field name="disposal_gain_loss" readonly="1"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Inherited: bank import -->
+    <record id="view_bank_import_finance_form" model="ir.ui.view">
+        <field name="name">vuma.bank.import.finance.form</field>
+        <field name="model">vuma.bank.import</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_bank_import_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='notes']" position="after">
+                <field name="apply_rules"/>
+            </xpath>
+        </field>
+    </record>
+
+    <menuitem id="menu_finance_root" name="Finance Close &amp; Treasury" sequence="89"/>
+    <menuitem id="menu_accrual" name="Accruals &amp; Prepayments" parent="menu_finance_root"
+              action="action_accrual" sequence="10"/>
+    <menuitem id="menu_intercompany" name="Intercompany Recharges" parent="menu_finance_root"
+              action="action_intercompany" sequence="20"/>
+    <menuitem id="menu_consolidation" name="Group Consolidation" parent="menu_finance_root"
+              action="action_consolidation_wizard" sequence="30"/>
+    <menuitem id="menu_bank_rule" name="Bank Coding Rules" parent="menu_finance_root"
+              action="action_bank_rule" sequence="40"/>
+    <menuitem id="menu_close_period" name="Month-End Close" parent="menu_finance_root"
+              action="action_close_period" sequence="50"/>
+    <menuitem id="menu_close_template" name="Close Templates" parent="menu_finance_root"
+              action="action_close_template" sequence="60"/>
+    <menuitem id="menu_dunning_rule" name="Dunning Rules" parent="menu_finance_root"
+              action="action_dunning_rule" sequence="70"/>
+    <menuitem id="menu_payment_plan" name="Payment Plans" parent="menu_finance_root"
+              action="action_payment_plan" sequence="80"/>
+    <menuitem id="menu_treasury" name="Treasury Facilities" parent="menu_finance_root"
+              action="action_treasury" sequence="90"/>
+    <menuitem id="menu_budget_variance" name="Budget Variance" parent="menu_finance_root"
+              action="action_budget_variance" sequence="100"/>
+    <menuitem id="menu_fx_exposure" name="FX Exposure" parent="menu_finance_root"
+              action="action_fx_exposure" sequence="110"/>
+    <menuitem id="menu_grni" name="GRNI Report" parent="menu_finance_root"
+              action="action_grni" sequence="120"/>
+</odoo>

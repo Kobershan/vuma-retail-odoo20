@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_vuma_pulse_connection_list" model="ir.ui.view">
+        <field name="name">vuma.pulse.connection.list</field>
+        <field name="model">vuma.pulse.connection</field>
+        <field name="arch" type="xml">
+            <list string="Vuma Pulse Connections">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="base_url"/>
+                <field name="last_tenant_name" optional="show"/>
+                <field name="last_subscription_state" widget="badge"
+                       decoration-success="last_subscription_state in ('trial','active')"
+                       decoration-warning="last_subscription_state == 'past_due'"
+                       decoration-danger="last_subscription_state in ('suspended','cancelled')"
+                       optional="show"/>
+                <field name="last_is_entitled" optional="show"/>
+                <field name="last_catalog_sync_at" optional="show"/>
+                <field name="last_order_poll_at" optional="show"/>
+                <field name="auto_sync" widget="boolean_toggle" optional="show"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_pulse_connection_form" model="ir.ui.view">
+        <field name="name">vuma.pulse.connection.form</field>
+        <field name="model">vuma.pulse.connection</field>
+        <field name="arch" type="xml">
+            <form string="Vuma Pulse Connection">
+                <header>
+                    <button name="action_test_connection" type="object" string="Test Connection" class="btn-primary"/>
+                    <button name="action_sync_now" type="object" string="Sync Catalogue &amp; Customers" class="btn-secondary"/>
+                    <button name="action_poll_orders" type="object" string="Pull Orders Now" class="btn-secondary"/>
+                    <button name="action_open_shop" type="object" string="Open Customer Shop" class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Trade Rite"/></h1>
+                    </div>
+                    <group>
+                        <group string="Connection">
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="base_url" placeholder="https://pulse.example.com"/>
+                            <field name="public_base_url" placeholder="https://vuma.example.com"/>
+                            <field name="api_key" password="True"/>
+                            <field name="timeout_seconds"/>
+                            <field name="sequence"/>
+                            <field name="auto_sync"/>
+                            <field name="active"/>
+                        </group>
+                        <group string="Publishing &amp; orders">
+                            <field name="warehouse_ids" widget="many2many_tags"
+                                   placeholder="All company warehouses"/>
+                            <field name="cod_payment_term_id" placeholder="Use customer payment terms"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="alert">
+                        Vuma Pulse is a separate multistore ordering service. This connection sends your warehouses (stores), products, free stock, price lists and opted-in customers to Vuma Pulse, and pulls shop orders into this Vuma Retail company as sales orders. The customer's assigned price list sets their shop prices.
+                    </div>
+                    <group string="Remote status">
+                        <group>
+                            <field name="last_check_at" readonly="1"/>
+                            <field name="last_check_status" readonly="1"/>
+                            <field name="last_tenant_name" readonly="1"/>
+                            <field name="last_plan_name" readonly="1"/>
+                            <field name="last_subscription_state" readonly="1"/>
+                            <field name="last_is_entitled" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="last_shop_url" readonly="1" widget="url"/>
+                            <field name="last_catalog_sync_at" readonly="1"/>
+                            <field name="last_order_poll_at" readonly="1"/>
+                            <field name="last_stats" readonly="1"/>
+                            <field name="last_error" readonly="1"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vuma_pulse_connection_search" model="ir.ui.view">
+        <field name="name">vuma.pulse.connection.search</field>
+        <field name="model">vuma.pulse.connection</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="company_id"/>
+                <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_vuma_pulse_connections" model="ir.actions.act_window">
+        <field name="name">Vuma Pulse Connections</field>
+        <field name="res_model">vuma.pulse.connection</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_pulse_connection_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Connect Vuma Retail to Vuma Pulse</p>
+            <p>Create one connection per Vuma Pulse supplier tenant using the base URL and API key from the separate Vuma Pulse service.</p>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,570 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- QC Templates -->
+    <record id="view_qc_template_list" model="ir.ui.view">
+        <field name="name">vuma.qc.template.list</field>
+        <field name="model">vuma.qc.template</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="inspection_type"/>
+                <field name="product_category_id"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_qc_template_form" model="ir.ui.view">
+        <field name="name">vuma.qc.template.form</field>
+        <field name="model">vuma.qc.template</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="inspection_type"/>
+                            <field name="product_category_id"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="sequence"/>
+                            <field name="name"/>
+                            <field name="check_type"/>
+                            <field name="min_value" invisible="check_type != 'numeric'"/>
+                            <field name="max_value" invisible="check_type != 'numeric'"/>
+                            <field name="required"/>
+                        </list>
+                    </field>
+                    <field name="notes"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_qc_template" model="ir.actions.act_window">
+        <field name="name">QC Checklists</field>
+        <field name="res_model">vuma.qc.template</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Inspections -->
+    <record id="view_qc_inspection_list" model="ir.ui.view">
+        <field name="name">vuma.qc.inspection.list</field>
+        <field name="model">vuma.qc.inspection</field>
+        <field name="arch" type="xml">
+            <list decoration-success="state == 'passed'" decoration-danger="state == 'failed'">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="inspection_type"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="quantity"/>
+                <field name="inspector_id"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_qc_inspection_form" model="ir.ui.view">
+        <field name="name">vuma.qc.inspection.form</field>
+        <field name="model">vuma.qc.inspection</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_start" string="Start" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_pass" string="Pass &amp; Release" type="object"
+                            class="btn-primary" invisible="state not in ('draft','in_progress')"/>
+                    <button name="action_fail" string="Fail &amp; Hold" type="object"
+                            class="btn-danger" invisible="state not in ('draft','in_progress')"/>
+                    <button name="action_create_ncr" string="Create NCR" type="object"
+                            class="btn-secondary"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="template_id"/>
+                            <field name="inspection_type"/>
+                            <field name="product_id"/>
+                            <field name="lot_id"/>
+                            <field name="quantity"/>
+                        </group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="picking_id"/>
+                            <field name="inspector_id"/>
+                            <field name="date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Results">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="name" readonly="1"/>
+                                    <field name="check_type" readonly="1"/>
+                                    <field name="result_bool" invisible="check_type != 'boolean'"/>
+                                    <field name="result_num" invisible="check_type != 'numeric'"/>
+                                    <field name="result_text" invisible="check_type != 'text'"/>
+                                    <field name="min_value" readonly="1" invisible="check_type != 'numeric'"/>
+                                    <field name="max_value" readonly="1" invisible="check_type != 'numeric'"/>
+                                    <field name="passed"/>
+                                    <field name="notes"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="NCRs">
+                            <field name="ncr_ids" readonly="1"/>
+                        </page>
+                        <page string="Notes"><field name="notes"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_qc_inspection" model="ir.actions.act_window">
+        <field name="name">QC Inspections</field>
+        <field name="res_model">vuma.qc.inspection</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- NCR -->
+    <record id="view_ncr_list" model="ir.ui.view">
+        <field name="name">vuma.ncr.list</field>
+        <field name="model">vuma.ncr</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="severity == 'critical'" decoration-warning="state in ('open','investigating')">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="source"/>
+                <field name="severity"/>
+                <field name="product_id"/>
+                <field name="partner_id"/>
+                <field name="owner_id"/>
+                <field name="due_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_ncr_form" model="ir.ui.view">
+        <field name="name">vuma.ncr.form</field>
+        <field name="model">vuma.ncr</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_open" string="Open" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_investigate" string="Move to Corrective Action" type="object"
+                            class="btn-primary" invisible="state not in ('open','investigating')"/>
+                    <button name="action_close" string="Verify &amp; Close" type="object"
+                            class="btn-primary" invisible="state != 'corrective'"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            class="btn-secondary" invisible="state in ('closed','cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="source"/>
+                            <field name="severity"/>
+                            <field name="partner_id"/>
+                            <field name="inspection_id"/>
+                            <field name="picking_id"/>
+                        </group>
+                        <group>
+                            <field name="product_id"/>
+                            <field name="lot_id"/>
+                            <field name="quantity"/>
+                            <field name="owner_id"/>
+                            <field name="due_date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group string="Investigation">
+                        <field name="description"/>
+                        <field name="containment"/>
+                        <field name="root_cause"/>
+                        <field name="capa_action"/>
+                        <field name="verification_notes" invisible="state != 'closed'"/>
+                        <group>
+                            <field name="verified_by_id"/>
+                            <field name="verified_date"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_ncr" model="ir.actions.act_window">
+        <field name="name">Non-Conformance Reports</field>
+        <field name="res_model">vuma.ncr</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Recalls -->
+    <record id="view_recall_list" model="ir.ui.view">
+        <field name="name">vuma.recall.list</field>
+        <field name="model">vuma.recall</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state == 'active'">
+                <field name="name"/>
+                <field name="date"/>
+                <field name="scope_type"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="risk_level"/>
+                <field name="total_affected"/>
+                <field name="total_recovered"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_recall_form" model="ir.ui.view">
+        <field name="name">vuma.recall.form</field>
+        <field name="model">vuma.recall</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_compute_affected" string="Trace Affected Deliveries" type="object"
+                            class="btn-secondary" invisible="state != 'draft'"/>
+                    <button name="action_activate" string="Activate Recall" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_complete" string="Complete" type="object"
+                            class="btn-primary" invisible="state != 'active'"/>
+                    <button name="action_close" string="Close" type="object"
+                            class="btn-secondary" invisible="state != 'completed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="scope_type"/>
+                            <field name="product_id"/>
+                            <field name="lot_id"/>
+                            <field name="date_from" invisible="scope_type != 'period'"/>
+                            <field name="date_to" invisible="scope_type != 'period'"/>
+                        </group>
+                        <group>
+                            <field name="date"/>
+                            <field name="risk_level"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="total_affected"/>
+                            <field name="total_recovered"/>
+                            <field name="recovery_percent"/>
+                        </group>
+                    </group>
+                    <field name="reason" placeholder="Reason for recall"/>
+                    <notebook>
+                        <page string="Affected Deliveries">
+                            <field name="line_ids">
+                                <list editable="bottom">
+                                    <field name="picking_id"/>
+                                    <field name="partner_id"/>
+                                    <field name="product_id"/>
+                                    <field name="lot_id"/>
+                                    <field name="quantity"/>
+                                    <field name="recovered_qty"/>
+                                    <field name="notes"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notes"><field name="notes"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_recall" model="ir.actions.act_window">
+        <field name="name">Product Recalls</field>
+        <field name="res_model">vuma.recall</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Cold chain -->
+    <record id="view_cold_device_list" model="ir.ui.view">
+        <field name="name">vuma.cold.chain.device.list</field>
+        <field name="model">vuma.cold.chain.device</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="location_id"/>
+                <field name="vehicle"/>
+                <field name="min_temp"/>
+                <field name="max_temp"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_cold_device_form" model="ir.ui.view">
+        <field name="name">vuma.cold.chain.device.form</field>
+        <field name="model">vuma.cold.chain.device</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="location_id"/>
+                        <field name="vehicle"/>
+                        <field name="min_temp"/>
+                        <field name="max_temp"/>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                        <field name="active"/>
+                        <field name="notes"/>
+                    </group>
+                    <field name="log_ids"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_cold_device" model="ir.actions.act_window">
+        <field name="name">Cold Chain Devices</field>
+        <field name="res_model">vuma.cold.chain.device</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="view_temp_log_list" model="ir.ui.view">
+        <field name="name">vuma.temperature.log.list</field>
+        <field name="model">vuma.temperature.log</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="excursion and state == 'excursion'">
+                <field name="device_id"/>
+                <field name="reading_time"/>
+                <field name="temperature"/>
+                <field name="recorded_by_id"/>
+                <field name="source"/>
+                <field name="excursion"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_temp_log_form" model="ir.ui.view">
+        <field name="name">vuma.temperature.log.form</field>
+        <field name="model">vuma.temperature.log</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_create_ncr" string="Create NCR" type="object"
+                            class="btn-primary" invisible="not excursion or ncr_id"/>
+                    <button name="action_resolve" string="Resolve" type="object"
+                            class="btn-secondary" invisible="state != 'excursion'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="device_id"/>
+                            <field name="reading_time"/>
+                            <field name="temperature"/>
+                            <field name="recorded_by_id"/>
+                        </group>
+                        <group>
+                            <field name="source"/>
+                            <field name="excursion"/>
+                            <field name="ncr_id"/>
+                            <field name="action_taken"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_temp_log" model="ir.actions.act_window">
+        <field name="name">Temperature Logs</field>
+        <field name="res_model">vuma.temperature.log</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Supplier compliance -->
+    <record id="view_supplier_doc_list" model="ir.ui.view">
+        <field name="name">vuma.supplier.compliance.doc.list</field>
+        <field name="model">vuma.supplier.compliance.doc</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state == 'expired'" decoration-warning="state == 'expiring'">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="doc_type"/>
+                <field name="document_number"/>
+                <field name="expiry_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_supplier_doc_form" model="ir.ui.view">
+        <field name="name">vuma.supplier.compliance.doc.form</field>
+        <field name="model">vuma.supplier.compliance.doc</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_verify" string="Mark Verified" type="object"
+                            class="btn-primary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="partner_id"/>
+                            <field name="doc_type"/>
+                            <field name="document_number"/>
+                        </group>
+                        <group>
+                            <field name="issue_date"/>
+                            <field name="expiry_date"/>
+                            <field name="state"/>
+                            <field name="verified_by_id"/>
+                            <field name="verified_date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="attachment" filename="attachment_name"/>
+                        <field name="attachment_name" invisible="1"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_supplier_doc" model="ir.actions.act_window">
+        <field name="name">Supplier Compliance</field>
+        <field name="res_model">vuma.supplier.compliance.doc</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Customs -->
+    <record id="view_customs_list" model="ir.ui.view">
+        <field name="name">vuma.customs.declaration.list</field>
+        <field name="model">vuma.customs.declaration</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="supplier_id"/>
+                <field name="bill_of_entry"/>
+                <field name="declaration_date"/>
+                <field name="customs_value" sum="Customs Value"/>
+                <field name="duty_amount" sum="Duty"/>
+                <field name="vat_amount" sum="Import VAT"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_customs_form" model="ir.ui.view">
+        <field name="name">vuma.customs.declaration.form</field>
+        <field name="model">vuma.customs.declaration</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_submit" string="Submit" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_clear" string="Cleared" type="object"
+                            class="btn-primary" invisible="state != 'submitted'"/>
+                    <button name="action_mark_paid" string="Mark Paid" type="object"
+                            class="btn-primary" invisible="state != 'cleared'"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            class="btn-secondary" invisible="state in ('paid','cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="supplier_id"/>
+                            <field name="purchase_order_id"/>
+                            <field name="picking_id"/>
+                            <field name="clearing_agent_id"/>
+                            <field name="bill_of_entry"/>
+                            <field name="declaration_date"/>
+                            <field name="landed_cost_id"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="customs_value"/>
+                            <field name="duty_amount"/>
+                            <field name="vat_amount"/>
+                            <field name="agent_fee"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="attachment" filename="attachment_name"/>
+                        <field name="attachment_name" invisible="1"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_customs" model="ir.actions.act_window">
+        <field name="name">Customs Declarations</field>
+        <field name="res_model">vuma.customs.declaration</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Inherited views -->
+    <record id="view_product_template_quality" model="ir.ui.view">
+        <field name="name">product.template.quality.form</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Compliance" name="vuma_compliance">
+                    <group>
+                        <group>
+                            <field name="vuma_hs_code"/>
+                            <field name="vuma_country_of_origin_id"/>
+                            <field name="vuma_shelf_life_days"/>
+                            <field name="vuma_allergens"/>
+                        </group>
+                        <group>
+                            <field name="vuma_storage_temp_min"/>
+                            <field name="vuma_storage_temp_max"/>
+                            <field name="vuma_regulatory_notes"/>
+                        </group>
+                    </group>
+                    <field name="vuma_ingredients"/>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_production_lot_quality" model="ir.ui.view">
+        <field name="name">stock.lot.quality.form</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="stock.view_production_lot_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="Quality">
+                    <field name="vuma_qc_state"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <menuitem id="menu_quality_root" name="Quality &amp; Compliance" sequence="86"/>
+    <menuitem id="menu_qc_templates" name="QC Checklists" parent="menu_quality_root"
+              action="action_qc_template" sequence="10"/>
+    <menuitem id="menu_qc_inspections" name="QC Inspections" parent="menu_quality_root"
+              action="action_qc_inspection" sequence="20"/>
+    <menuitem id="menu_ncr" name="Non-Conformance" parent="menu_quality_root"
+              action="action_ncr" sequence="30"/>
+    <menuitem id="menu_recall" name="Recalls" parent="menu_quality_root"
+              action="action_recall" sequence="40"/>
+    <menuitem id="menu_cold_devices" name="Cold Chain Devices" parent="menu_quality_root"
+              action="action_cold_device" sequence="50"/>
+    <menuitem id="menu_temp_logs" name="Temperature Logs" parent="menu_quality_root"
+              action="action_temp_log" sequence="60"/>
+    <menuitem id="menu_supplier_docs" name="Supplier Compliance" parent="menu_quality_root"
+              action="action_supplier_doc" sequence="70"/>
+    <menuitem id="menu_customs" name="Customs Declarations" parent="menu_quality_root"
+              action="action_customs" sequence="80"/>
+</odoo>

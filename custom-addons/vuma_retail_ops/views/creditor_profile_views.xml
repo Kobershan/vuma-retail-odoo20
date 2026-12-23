@@ -45,6 +45,9 @@
                     <group>
                         <group string="Supplier Profile" name="vuma_supplier_profile">
                             <field name="vuma_supplier_type"/>
+                            <field name="vuma_company_id" string="Company"
+                                   options="{'no_create': True}"
+                                   placeholder="Uploaded under Trade Rite / Siyaya DC"/>
                             <field name="vuma_buying_group_name"
                                    invisible="vuma_supplier_type != 'buying_group'"
                                    placeholder="e.g. Spar Guild / buying group name"/>
@@ -75,6 +78,27 @@
                                 us</b>, not the credit limit we extend to
                                 customers. The available amount is that limit
                                 less our current outstanding supplier balance.
+                            </div>
+                        </group>
+                    </group>
+
+                    <group string="Groups &amp; Classifications"
+                           name="vuma_supplier_classifications">
+                        <group>
+                            <field name="vuma_creditor_group_ids"
+                                   widget="many2many_tags"/>
+                            <field name="vuma_creditor_category_ids"
+                                   widget="many2many_tags"/>
+                            <field name="vuma_creditor_department_ids"
+                                   widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <div class="text-muted">
+                                Supplier Groups, Categories and Departments are
+                                user-defined account classifications. Use the
+                                <b>Groups Board</b>, <b>Categories Board</b>
+                                and <b>Departments Board</b> under Creditors to
+                                drag several creditors into them at once.
                             </div>
                         </group>
                     </group>
@@ -135,6 +159,12 @@
             <xpath expr="//field[@name='display_name']" position="after">
                 <field name="vuma_supplier_type" optional="hide"/>
                 <field name="vuma_buying_group_name" optional="hide"/>
+                <field name="vuma_creditor_group_ids" optional="show"
+                       widget="many2many_tags" string="Creditor Groups"/>
+                <field name="vuma_creditor_category_ids" optional="show"
+                       widget="many2many_tags" string="Creditor Categories"/>
+                <field name="vuma_creditor_department_ids" optional="show"
+                       widget="many2many_tags" string="Creditor Departments"/>
                 <field name="vuma_supplier_credit_limit" optional="hide"/>
                 <field name="vuma_supplier_outstanding_balance" optional="hide"
                        sum="Outstanding"/>
@@ -148,6 +178,14 @@
         <field name="model">res.partner</field>
         <field name="inherit_id" ref="base.view_res_partner_filter"/>
         <field name="arch" type="xml">
+            <xpath expr="//field[@name='category_id']" position="after">
+                <field name="vuma_creditor_group_ids" string="Creditor Group"
+                       filter_domain="[('vuma_creditor_group_ids', 'in', self)]"/>
+                <field name="vuma_creditor_category_ids" string="Creditor Category"
+                       filter_domain="[('vuma_creditor_category_ids', 'in', self)]"/>
+                <field name="vuma_creditor_department_ids" string="Creditor Department"
+                       filter_domain="[('vuma_creditor_department_ids', 'in', self)]"/>
+            </xpath>
             <xpath expr="//filter[@name='inactive']" position="before">
                 <filter name="vuma_supplier_direct" string="Direct Suppliers"
                         domain="[('supplier_rank', '&gt;', 0), ('vuma_supplier_type', '=', 'direct')]"/>
@@ -160,6 +198,12 @@
                         context="{'group_by': 'vuma_supplier_type'}"/>
                 <filter name="vuma_group_by_buying_group" string="Buying Group"
                         context="{'group_by': 'vuma_buying_group_name'}"/>
+                <filter name="vuma_group_by_creditor_group" string="Creditor Group"
+                        context="{'group_by': 'vuma_creditor_group_ids'}"/>
+                <filter name="vuma_group_by_creditor_category" string="Creditor Category"
+                        context="{'group_by': 'vuma_creditor_category_ids'}"/>
+                <filter name="vuma_group_by_creditor_department" string="Creditor Department"
+                        context="{'group_by': 'vuma_creditor_department_ids'}"/>
             </xpath>
         </field>
     </record>

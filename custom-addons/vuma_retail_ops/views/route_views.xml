@@ -14,6 +14,168 @@
         </field>
     </record>
 
+    <!-- Customer areas and routes -->
+    <record id="view_vuma_route_area_list" model="ir.ui.view">
+        <field name="name">vuma.route.area.list</field>
+        <field name="model">vuma.route.area</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="town"/>
+                <field name="route_count"/>
+                <field name="partner_count"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_route_area_form" model="ir.ui.view">
+        <field name="name">vuma.route.area.form</field>
+        <field name="model">vuma.route.area</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_customers" type="object"
+                                class="oe_stat_button" icon="fa-users">
+                            <field name="partner_count" widget="statinfo" string="Customers"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Harare North"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="town" placeholder="e.g. Harare"/>
+                            <field name="sequence"/>
+                        </group>
+                        <group>
+                            <field name="active"/>
+                            <field name="route_count"/>
+                        </group>
+                    </group>
+                    <field name="description" placeholder="Notes about this area / zone"/>
+                    <separator string="Routes in this Area"/>
+                    <field name="route_ids" readonly="1">
+                        <list>
+                            <field name="name"/>
+                            <field name="code"/>
+                            <field name="team_id"/>
+                            <field name="user_id"/>
+                            <field name="partner_count"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_vuma_route_area" model="ir.actions.act_window">
+        <field name="name">Areas / Zones</field>
+        <field name="res_model">vuma.route.area</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create customer areas / zones</p>
+            <p>Group customers geographically, then group each area into routes. Routes carry the team and default salesperson for every customer on them.</p>
+        </field>
+    </record>
+
+    <record id="view_vuma_route_list" model="ir.ui.view">
+        <field name="name">vuma.route.list</field>
+        <field name="model">vuma.route</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="area_id"/>
+                <field name="team_id"/>
+                <field name="user_id"/>
+                <field name="partner_count"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_route_form" model="ir.ui.view">
+        <field name="name">vuma.route.form</field>
+        <field name="model">vuma.route</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_customers" type="object"
+                                class="oe_stat_button" icon="fa-users">
+                            <field name="partner_count" widget="statinfo" string="Customers"/>
+                        </button>
+                    </div>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Route 12 - CBD"/></h1>
+                    </div>
+                    <group>
+                        <group string="Area">
+                            <field name="area_id"/>
+                            <field name="code"/>
+                            <field name="sequence"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="active"/>
+                        </group>
+                        <group string="Team &amp; Representative">
+                            <field name="team_id"/>
+                            <field name="user_id"/>
+                            <div class="text-muted">
+                                Customers assigned to this route inherit this team and representative. Change them here once instead of editing each customer.
+                            </div>
+                        </group>
+                    </group>
+                    <field name="notes" placeholder="Route notes"/>
+                    <separator string="Customers on this Route"/>
+                    <field name="partner_ids" readonly="1">
+                        <list>
+                            <field name="name"/>
+                            <field name="ref" string="Debtor No."/>
+                            <field name="city"/>
+                            <field name="phone"/>
+                            <field name="email"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_vuma_route" model="ir.actions.act_window">
+        <field name="name">Routes</field>
+        <field name="res_model">vuma.route</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create customer routes</p>
+            <p>Assign customers to a route and assign a team and default representative to the route.</p>
+        </field>
+    </record>
+
+    <record id="menu_vuma_route_area" model="ir.ui.menu">
+        <field name="name">Areas / Zones</field>
+        <field name="parent_id" ref="menu_vuma_debtors"/>
+        <field name="action" ref="action_vuma_route_area"/>
+        <field name="sequence">12</field>
+    </record>
+
+    <record id="menu_vuma_route" model="ir.ui.menu">
+        <field name="name">Routes</field>
+        <field name="parent_id" ref="menu_vuma_debtors"/>
+        <field name="action" ref="action_vuma_route"/>
+        <field name="sequence">13</field>
+    </record>
+
     <!-- Route plans (drivers and sales representatives) -->
     <record id="view_vuma_route_plan_list" model="ir.ui.view">
         <field name="name">vuma.route.plan.list</field>
@@ -26,6 +188,8 @@
                 <field name="user_id"/>
                 <field name="role"/>
                 <field name="vehicle"/>
+                <field name="route_id" optional="show"/>
+                <field name="area_id" optional="show"/>
                 <field name="town"/>
                 <field name="stop_count"/>
                 <field name="completed_count"/>
@@ -67,6 +231,8 @@
                         </group>
                         <group>
                             <field name="vehicle"/>
+                            <field name="route_id"/>
+                            <field name="area_id" readonly="1"/>
                             <field name="town"/>
                             <field name="started_at" readonly="1"/>
                             <field name="completed_at" readonly="1"/>
@@ -114,6 +280,8 @@
                 <field name="name"/>
                 <field name="user_id"/>
                 <field name="vehicle"/>
+                <field name="route_id"/>
+                <field name="area_id"/>
                 <field name="town"/>
                 <filter name="today" string="Today"
                         domain="[('date', '=', context_today().strftime('%Y-%m-%d'))]"/>
@@ -122,6 +290,10 @@
                 <group>
                     <filter name="group_user" string="Driver / Representative"
                             context="{'group_by': 'user_id'}"/>
+                    <filter name="group_area" string="Area / Zone"
+                            context="{'group_by': 'area_id'}"/>
+                    <filter name="group_route" string="Route"
+                            context="{'group_by': 'route_id'}"/>
                     <filter name="group_state" string="Status"
                             context="{'group_by': 'state'}"/>
                 </group>

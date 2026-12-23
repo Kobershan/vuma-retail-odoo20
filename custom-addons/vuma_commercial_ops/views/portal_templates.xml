@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="vuma_commercial_ops.portal_credit" name="Credit Summary">
+        <div class="container mt-3">
+            <h1 class="h3">Account Credit</h1>
+            <p class="text-muted" t-out="partner.name"/>
+            <div class="row mb-3">
+                <div class="col-md-3">
+                    <div class="card p-3"><div class="text-muted">Credit Limit</div>
+                        <div class="fs-4" t-out="'R %.2f' % credit_limit"/></div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card p-3"><div class="text-muted">Outstanding</div>
+                        <div class="fs-4" t-out="'R %.2f' % exposure"/></div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card p-3"><div class="text-muted">Overdue</div>
+                        <div class="fs-4 text-danger" t-out="'R %.2f' % overdue"/></div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card p-3"><div class="text-muted">Available</div>
+                        <div class="fs-4 text-success" t-out="'R %.2f' % available"/></div>
+                </div>
+            </div>
+            <h2 class="h5">Open Invoices</h2>
+            <table class="table table-striped" t-if="open_invoices">
+                <thead>
+                    <tr><th>Invoice</th><th>Due</th><th class="text-end">Residual</th>
+                        <th/></tr>
+                </thead>
+                <tbody>
+                    <t t-foreach="open_invoices" t-as="invoice">
+                        <tr>
+                            <td t-out="invoice.name"/>
+                            <td t-out="invoice.invoice_date_due"/>
+                            <td class="text-end" t-out="'%.2f' % invoice.amount_residual"/>
+                            <td class="text-end">
+                                <form action="/my/reorder/invoice/%s" t-attf-action="/my/reorder/invoice/#{invoice.id}"
+                                      method="post" class="d-inline">
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <button class="btn btn-sm btn-outline-primary" type="submit">Reorder</button>
+                                </form>
+                            </td>
+                        </tr>
+                    </t>
+                </tbody>
+            </table>
+            <p t-else="" class="text-muted">No open invoices.</p>
+            <a class="btn btn-link px-0" href="/my/shop">Back to shop</a>
+        </div>
+    </template>
+
+    <template id="vuma_commercial_ops.inherit_shop_links" inherit_id="vuma_customer_portal.shop">
+        <xpath expr="//a[@href='/my/invoices']" position="after">
+            <a class="btn btn-outline-secondary btn-sm ms-1" href="/my/credit">Credit</a>
+        </xpath>
+    </template>
+
+    <template id="vuma_commercial_ops.inherit_invoices_reorder" inherit_id="vuma_customer_portal.invoices">
+        <xpath expr="//tbody/t/tr/td[last()]" position="inside">
+            <form t-attf-action="/my/reorder/invoice/#{invoice.id}" method="post" class="d-inline ms-1">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <button class="btn btn-sm btn-outline-secondary" type="submit">Reorder</button>
+            </form>
+        </xpath>
+    </template>
+</odoo>

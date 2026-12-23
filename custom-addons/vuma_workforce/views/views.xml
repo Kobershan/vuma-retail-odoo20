@@ -1,0 +1,540 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_employment_contract_list" model="ir.ui.view">
+        <field name="name">vuma.employment.contract.list</field>
+        <field name="model">vuma.employment.contract</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="employee_id"/>
+                <field name="job_title"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="contract_type"/>
+                <field name="start_date"/>
+                <field name="end_date"/>
+                <field name="basic_wage" sum="Basic"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'active'"
+                       decoration-muted="state in ('ended','cancelled')"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_employment_contract_form" model="ir.ui.view">
+        <field name="name">vuma.employment.contract.form</field>
+        <field name="model">vuma.employment.contract</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_activate" string="Activate" type="object"
+                            class="btn-primary" invisible="state not in ('draft','ended')"/>
+                    <button name="action_end" string="End Contract" type="object"
+                            class="btn-secondary" invisible="state != 'active'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="employee_id"/>
+                            <field name="job_title"/>
+                            <field name="department_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="contract_type"/>
+                            <field name="start_date"/>
+                            <field name="end_date"/>
+                            <field name="annual_leave_days"/>
+                        </group>
+                    </group>
+                    <group string="Wages">
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="basic_wage"/>
+                            <field name="housing_allowance"/>
+                            <field name="transport_allowance"/>
+                            <field name="other_allowance"/>
+                            <field name="total_allowances"/>
+                            <field name="overtime_rate"/>
+                        </group>
+                        <group>
+                            <field name="paye_exempt"/>
+                            <field name="uif_exempt"/>
+                            <field name="sdl_exempt"/>
+                            <field name="tax_number"/>
+                            <field name="bank_account"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Payslips">
+                            <field name="payslip_ids" readonly="1"/>
+                        </page>
+                        <page string="Notes">
+                            <field name="notes"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_employment_contract" model="ir.actions.act_window">
+        <field name="name">Employment Contracts</field>
+        <field name="res_model">vuma.employment.contract</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_payroll_period_list" model="ir.ui.view">
+        <field name="name">vuma.payroll.period.list</field>
+        <field name="model">vuma.payroll.period</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="payslip_count"/>
+                <field name="total_gross" sum="Gross"/>
+                <field name="total_paye" sum="PAYE"/>
+                <field name="total_uif" sum="UIF"/>
+                <field name="total_sdl" sum="SDL"/>
+                <field name="total_net" sum="Net"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_payroll_period_form" model="ir.ui.view">
+        <field name="name">vuma.payroll.period.form</field>
+        <field name="model">vuma.payroll.period</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_calculate" string="Calculate" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_review" string="Review" type="object"
+                            class="btn-primary" invisible="state != 'calculated'"/>
+                    <button name="action_post" string="Post to Ledger" type="object"
+                            class="btn-primary" invisible="state != 'reviewed'"/>
+                    <button name="action_mark_paid" string="Mark Paid" type="object"
+                            class="btn-primary" invisible="state != 'posted'"/>
+                    <button name="action_close" string="Close" type="object"
+                            class="btn-secondary" invisible="state != 'paid'"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,calculated,reviewed,posted,paid,closed"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="payment_date"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="total_gross"/>
+                            <field name="total_paye"/>
+                            <field name="total_uif"/>
+                            <field name="total_sdl"/>
+                            <field name="total_net"/>
+                            <field name="total_employer_cost"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Payslips">
+                            <field name="payslip_ids" readonly="state != 'draft'">
+                                <list editable="bottom">
+                                    <field name="employee_id"/>
+                                    <field name="contract_id"/>
+                                    <field name="basic_wage"/>
+                                    <field name="allowances"/>
+                                    <field name="overtime_amount"/>
+                                    <field name="commission_amount"/>
+                                    <field name="bonus"/>
+                                    <field name="other_deductions"/>
+                                    <field name="gross_wage"/>
+                                    <field name="paye"/>
+                                    <field name="uif_employee"/>
+                                    <field name="uif_employer"/>
+                                    <field name="sdl"/>
+                                    <field name="net_wage"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notes"><field name="notes"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_payroll_period" model="ir.actions.act_window">
+        <field name="name">Payroll Periods</field>
+        <field name="res_model">vuma.payroll.period</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_payslip_list" model="ir.ui.view">
+        <field name="name">vuma.payslip.list</field>
+        <field name="model">vuma.payslip</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="employee_id"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="gross_wage" sum="Gross"/>
+                <field name="paye" sum="PAYE"/>
+                <field name="net_wage" sum="Net"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_payslip" model="ir.actions.act_window">
+        <field name="name">Payslips</field>
+        <field name="res_model">vuma.payslip</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_commission_rule_list" model="ir.ui.view">
+        <field name="name">vuma.commission.rule.list</field>
+        <field name="model">vuma.commission.rule</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="user_id"/>
+                <field name="product_category_id"/>
+                <field name="rate_percent"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_commission_rule_form" model="ir.ui.view">
+        <field name="name">vuma.commission.rule.form</field>
+        <field name="model">vuma.commission.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_generate" string="Generate From Invoices" type="object"
+                            class="btn-primary"/>
+                    <button name="action_approve" string="Approve Draft Lines" type="object"
+                            class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="user_id"/>
+                            <field name="product_category_id"/>
+                        </group>
+                        <group>
+                            <field name="rate_percent"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Commission Lines">
+                            <field name="line_ids" readonly="1">
+                                <list>
+                                    <field name="invoice_id"/>
+                                    <field name="invoice_date"/>
+                                    <field name="partner_id"/>
+                                    <field name="base_amount"/>
+                                    <field name="rate_percent"/>
+                                    <field name="amount"/>
+                                    <field name="state"/>
+                                    <field name="payslip_id"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Notes"><field name="notes"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_commission_rule" model="ir.actions.act_window">
+        <field name="name">Commission Rules</field>
+        <field name="res_model">vuma.commission.rule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_commission_line_list" model="ir.ui.view">
+        <field name="name">vuma.commission.line.list</field>
+        <field name="model">vuma.commission.line</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="invoice_id"/>
+                <field name="invoice_date"/>
+                <field name="user_id"/>
+                <field name="partner_id"/>
+                <field name="base_amount"/>
+                <field name="rate_percent"/>
+                <field name="amount" sum="Commission"/>
+                <field name="state" widget="badge"/>
+                <field name="payslip_id"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_commission_line" model="ir.actions.act_window">
+        <field name="name">Commission Lines</field>
+        <field name="res_model">vuma.commission.line</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_employee_compliance_list" model="ir.ui.view">
+        <field name="name">vuma.employee.compliance.list</field>
+        <field name="model">vuma.employee.compliance</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state == 'expired'"
+                  decoration-warning="state == 'expiring'">
+                <field name="name"/>
+                <field name="employee_id"/>
+                <field name="doc_type"/>
+                <field name="document_number"/>
+                <field name="expiry_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_employee_compliance_form" model="ir.ui.view">
+        <field name="name">vuma.employee.compliance.form</field>
+        <field name="model">vuma.employee.compliance</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="employee_id"/>
+                            <field name="doc_type"/>
+                            <field name="document_number"/>
+                        </group>
+                        <group>
+                            <field name="issue_date"/>
+                            <field name="expiry_date"/>
+                            <field name="state"/>
+                            <field name="last_alert_date"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="attachment" filename="attachment_name"/>
+                        <field name="attachment_name" invisible="1"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_employee_compliance" model="ir.actions.act_window">
+        <field name="name">Employee Compliance</field>
+        <field name="res_model">vuma.employee.compliance</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_training_record_list" model="ir.ui.view">
+        <field name="name">vuma.training.record.list</field>
+        <field name="model">vuma.training.record</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="employee_id"/>
+                <field name="provider"/>
+                <field name="date"/>
+                <field name="score"/>
+                <field name="expiry_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_training_record_form" model="ir.ui.view">
+        <field name="name">vuma.training.record.form</field>
+        <field name="model">vuma.training.record</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="employee_id"/>
+                            <field name="provider"/>
+                            <field name="date"/>
+                        </group>
+                        <group>
+                            <field name="score"/>
+                            <field name="expiry_date"/>
+                            <field name="state"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="certificate" filename="certificate_name"/>
+                        <field name="certificate_name" invisible="1"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_training_record" model="ir.actions.act_window">
+        <field name="name">Training Records</field>
+        <field name="res_model">vuma.training.record</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_shift_roster_list" model="ir.ui.view">
+        <field name="name">vuma.shift.roster.list</field>
+        <field name="model">vuma.shift.roster</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_shift_roster_form" model="ir.ui.view">
+        <field name="name">vuma.shift.roster.form</field>
+        <field name="model">vuma.shift.roster</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_publish" string="Publish" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="company_id" groups="base.group_multi_company"/>
+                        <field name="date_from"/>
+                        <field name="date_to"/>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="employee_id"/>
+                            <field name="date"/>
+                            <field name="shift"/>
+                            <field name="location"/>
+                            <field name="notes"/>
+                        </list>
+                    </field>
+                    <field name="notes"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shift_roster" model="ir.actions.act_window">
+        <field name="name">Shift Rosters</field>
+        <field name="res_model">vuma.shift.roster</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_employee_record_list" model="ir.ui.view">
+        <field name="name">vuma.employee.record.list</field>
+        <field name="model">vuma.employee.record</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="employee_id"/>
+                <field name="record_type"/>
+                <field name="date"/>
+                <field name="reviewer_id"/>
+                <field name="score"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_employee_record_form" model="ir.ui.view">
+        <field name="name">vuma.employee.record.form</field>
+        <field name="model">vuma.employee.record</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_open" string="Open" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_close" string="Close" type="object"
+                            class="btn-primary" invisible="state != 'open'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="employee_id"/>
+                            <field name="record_type"/>
+                            <field name="date"/>
+                            <field name="reviewer_id"/>
+                        </group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="score"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="summary"/>
+                        <field name="action_plan"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_employee_record" model="ir.actions.act_window">
+        <field name="name">Employee Records</field>
+        <field name="res_model">vuma.employee.record</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_employee_record" name="Employee Records" parent="menu_workforce_people"
+              action="action_employee_record" sequence="50"/>
+
+    <menuitem id="menu_workforce_root" name="Workforce" sequence="85"/>
+    <menuitem id="menu_workforce_people" name="People" parent="menu_workforce_root" sequence="10"/>
+    <menuitem id="menu_employment_contracts" name="Employment Contracts" parent="menu_workforce_people"
+              action="action_employment_contract" sequence="10"/>
+    <menuitem id="menu_employee_compliance" name="Employee Compliance" parent="menu_workforce_people"
+              action="action_employee_compliance" sequence="20"/>
+    <menuitem id="menu_training_records" name="Training Records" parent="menu_workforce_people"
+              action="action_training_record" sequence="30"/>
+    <menuitem id="menu_shift_rosters" name="Shift Rosters" parent="menu_workforce_people"
+              action="action_shift_roster" sequence="40"/>
+    <menuitem id="menu_workforce_payroll" name="Payroll" parent="menu_workforce_root" sequence="20"/>
+    <menuitem id="menu_payroll_periods" name="Payroll Periods" parent="menu_workforce_payroll"
+              action="action_payroll_period" sequence="10"/>
+    <menuitem id="menu_payslips" name="Payslips" parent="menu_workforce_payroll"
+              action="action_payslip" sequence="20"/>
+    <menuitem id="menu_commission_rules" name="Commission Rules" parent="menu_workforce_payroll"
+              action="action_commission_rule" sequence="30"/>
+    <menuitem id="menu_commission_lines" name="Commission Lines" parent="menu_workforce_payroll"
+              action="action_commission_line" sequence="40"/>
+</odoo>

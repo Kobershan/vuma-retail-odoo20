@@ -255,6 +255,8 @@
             <xpath expr="//group[@name='group_standard_price']" position="inside">
                 <field name="vuma_department_id"
                        options="{'no_quick_create': True}"/>
+                <field name="vuma_stock_group_ids" widget="many2many_tags"
+                       string="Stock Groups"/>
             </xpath>
 
             <!-- Pack sizes at a glance on General. -->
@@ -800,8 +802,37 @@
         <field name="inherit_id" ref="product.product_template_tree_view"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='categ_id']" position="after">
-                <field name="vuma_department_id" optional="hide"/>
+                <field name="vuma_department_id" optional="show"/>
+                <field name="vuma_stock_group_ids" optional="show"
+                       widget="many2many_tags"/>
                 <field name="vuma_vat_treatment" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company"
+                       optional="show" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Stock on Hand report: show the product's owning company by default -->
+    <record id="product_product_stock_tree_vuma_company" model="ir.ui.view">
+        <field name="name">product.product.stock.list.vuma.company</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="stock.product_product_stock_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='display_name']" position="after">
+                <field name="company_id" string="Company" optional="show"
+                       options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="product_search_form_view_stock_report_vuma_company" model="ir.ui.view">
+        <field name="name">product.product.search.stock.report.vuma.company</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="stock.product_search_form_view_stock_report"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='group_by_product_tmpl_id']" position="after">
+                <filter string="Company" name="group_vuma_company"
+                        context="{'group_by': 'company_id'}"/>
             </xpath>
         </field>
     </record>
@@ -812,8 +843,12 @@
         <field name="inherit_id" ref="product.product_product_tree_view"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='uom_id']" position="after">
-                <field name="vuma_department_id" optional="hide"/>
+                <field name="vuma_department_id" optional="show"/>
+                <field name="vuma_stock_group_ids" optional="show"
+                       widget="many2many_tags"/>
                 <field name="vuma_vat_treatment" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company"
+                       optional="show" options="{'no_create': True}"/>
             </xpath>
         </field>
     </record>
@@ -825,13 +860,38 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='product_tag_ids']" position="after">
                 <field name="vuma_department_id" string="Department"/>
+                <field name="vuma_stock_group_ids" string="Stock Group"/>
                 <field name="vuma_vat_treatment" string="VAT Treatment"/>
+                <field name="company_id" string="Company"
+                       groups="base.group_multi_company"/>
             </xpath>
             <xpath expr="//filter[@name='group_by_categ_id']" position="after">
                 <filter string="Department" name="group_vuma_department"
                         context="{'group_by': 'vuma_department_id'}"/>
+                <filter string="Stock Group" name="group_vuma_stock_group"
+                        context="{'group_by': 'vuma_stock_group_ids'}"/>
                 <filter string="VAT Treatment" name="group_vuma_vat_treatment"
                         context="{'group_by': 'vuma_vat_treatment'}"/>
+                <filter string="Company" name="group_vuma_company"
+                        groups="base.group_multi_company"
+                        context="{'group_by': 'company_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="product_product_search_view_vuma_company" model="ir.ui.view">
+        <field name="name">product.product.search.vuma.company</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_search_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='product_tmpl_id']" position="after">
+                <field name="company_id" string="Company"
+                       groups="base.group_multi_company"/>
+            </xpath>
+            <xpath expr="//filter[@name='group_by_product_tmpl_id']" position="after">
+                <filter string="Company" name="group_vuma_company"
+                        groups="base.group_multi_company"
+                        context="{'group_by': 'company_id'}"/>
             </xpath>
         </field>
     </record>

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_vuma_supplier_group_allocate_wizard_form" model="ir.ui.view">
+        <field name="name">vuma.supplier.group.allocate.wizard.form</field>
+        <field name="model">vuma.supplier.group.allocate.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Allocate Suppliers to Group">
+                <sheet>
+                    <h2>Allocate Suppliers to a Supplier Group</h2>
+                    <group>
+                        <group string="Target Group">
+                            <field name="group_id" options="{'no_create': True}"/>
+                            <field name="mode" widget="radio"/>
+                        </group>
+                        <group string="Current Members">
+                            <field name="current_count"/>
+                            <field name="selection_count"/>
+                        </group>
+                    </group>
+                    <group string="Optional Filters for Loading Suppliers">
+                        <group>
+                            <field name="filter_company_id" string="Upload Company"
+                                   options="{'no_create': True}"/>
+                            <field name="filter_supplier_type"/>
+                            <field name="filter_text"
+                                   placeholder="Name, supplier code, email, phone or city"/>
+                        </group>
+                        <group>
+                            <button name="action_load_candidates" type="object"
+                                    string="Load Matching Suppliers" class="btn-secondary"/>
+                            <div class="text-muted">
+                                Load the suppliers matching the filters into the
+                                selection below, then remove any you do not want
+                                before adding or removing them from the group.
+                            </div>
+                        </group>
+                    </group>
+                    <group string="Suppliers to Allocate">
+                        <field name="partner_ids" widget="many2many_tags" nolabel="1"
+                               colspan="2" options="{'no_create': True}"/>
+                    </group>
+                    <group string="Currently in this Group" invisible="not current_partner_ids">
+                        <field name="current_partner_ids" widget="many2many_tags"
+                               readonly="1" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+                <footer>
+                    <button name="action_add_selected" type="object"
+                            string="Add Selected to Group" class="btn-primary"/>
+                    <button name="action_remove_selected" type="object"
+                            string="Remove Selected from Group" class="btn-secondary"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_vuma_supplier_group_allocate_wizard" model="ir.actions.act_window">
+        <field name="name">Allocate Suppliers to Group</field>
+        <field name="res_model">vuma.supplier.group.allocate.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

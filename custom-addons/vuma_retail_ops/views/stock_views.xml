@@ -371,4 +371,38 @@
         <field name="sequence">30</field>
     </record>
 
+    <!-- Stock on hand / quant tables: show the owning company column by default -->
+    <record id="view_stock_quant_tree_editable_vuma_company" model="ir.ui.view">
+        <field name="name">stock.quant.list.editable.vuma.company</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree_editable"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='company_id'][@optional='hidden']" position="attributes">
+                <attribute name="optional">show</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_quant_tree_simple_vuma_company" model="ir.ui.view">
+        <field name="name">stock.quant.list.vuma.company</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree_simple"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='company_id'][@optional='hidden']" position="attributes">
+                <attribute name="optional">show</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_stock_quant_tree_inventory_editable_vuma_company" model="ir.ui.view">
+        <field name="name">stock.quant.inventory.list.vuma.company</field>
+        <field name="model">stock.quant</field>
+        <field name="inherit_id" ref="stock.view_stock_quant_tree_inventory_editable"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='company_id'][@optional='hide']" position="attributes">
+                <attribute name="optional">show</attribute>
+            </xpath>
+        </field>
+    </record>
+
 </odoo>

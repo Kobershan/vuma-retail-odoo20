@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_service_ticket_list" model="ir.ui.view">
+        <field name="name">vuma.service.ticket.list</field>
+        <field name="model">vuma.service.ticket</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="sla_breached" decoration-success="state in ('resolved','closed')">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="subject"/>
+                <field name="category"/>
+                <field name="channel"/>
+                <field name="priority"/>
+                <field name="assigned_id"/>
+                <field name="sla_due"/>
+                <field name="sla_breached"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_service_ticket_form" model="ir.ui.view">
+        <field name="name">vuma.service.ticket.form</field>
+        <field name="model">vuma.service.ticket</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_start" string="Start" type="object"
+                            class="btn-primary" invisible="state != 'new'"/>
+                    <button name="action_wait" string="Waiting" type="object"
+                            class="btn-secondary" invisible="state != 'in_progress'"/>
+                    <button name="action_resolve" string="Resolve" type="object"
+                            class="btn-primary" invisible="state not in ('new','in_progress','waiting')"/>
+                    <button name="action_close" string="Close" type="object"
+                            class="btn-secondary" invisible="state != 'resolved'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="channel"/>
+                            <field name="category"/>
+                            <field name="priority"/>
+                            <field name="subject"/>
+                            <field name="assigned_id"/>
+                        </group>
+                        <group>
+                            <field name="date_open"/>
+                            <field name="sla_due"/>
+                            <field name="sla_breached"/>
+                            <field name="resolved_date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="asset_id"/>
+                            <field name="invoice_id"/>
+                            <field name="picking_id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="description"/>
+                        <field name="resolution" invisible="state in ('new','in_progress','waiting')"/>
+                    </group>
+                    <notebook>
+                        <page string="Service Jobs"><field name="job_ids"/></page>
+                        <page string="RMAs"><field name="rma_ids"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_service_ticket" model="ir.actions.act_window">
+        <field name="name">Service Tickets</field>
+        <field name="res_model">vuma.service.ticket</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_customer_asset_list" model="ir.ui.view">
+        <field name="name">vuma.customer.asset.list</field>
+        <field name="model">vuma.customer.asset</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="asset_type"/>
+                <field name="serial_number"/>
+                <field name="location_address"/>
+                <field name="warranty_end"/>
+                <field name="warranty_expired"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_customer_asset_form" model="ir.ui.view">
+        <field name="name">vuma.customer.asset.form</field>
+        <field name="model">vuma.customer.asset</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_recover" string="Recover Asset" type="object"
+                            class="btn-primary" invisible="state in ('recovered','retired')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="asset_type"/>
+                            <field name="serial_number"/>
+                            <field name="brand"/>
+                            <field name="installed_date"/>
+                        </group>
+                        <group>
+                            <field name="warranty_start"/>
+                            <field name="warranty_end"/>
+                            <field name="warranty_expired"/>
+                            <field name="recovered_date"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="location_address"/>
+                        <field name="notes"/>
+                    </group>
+                    <notebook>
+                        <page string="Service Jobs"><field name="job_ids" readonly="1"/></page>
+                        <page string="Tickets"><field name="ticket_ids" readonly="1"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_customer_asset" model="ir.actions.act_window">
+        <field name="name">Customer Assets</field>
+        <field name="res_model">vuma.customer.asset</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_service_job_list" model="ir.ui.view">
+        <field name="name">vuma.service.job.list</field>
+        <field name="model">vuma.service.job</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="asset_id"/>
+                <field name="partner_id"/>
+                <field name="job_type"/>
+                <field name="technician_id"/>
+                <field name="scheduled_date"/>
+                <field name="total_cost" sum="Cost"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_service_job_form" model="ir.ui.view">
+        <field name="name">vuma.service.job.form</field>
+        <field name="model">vuma.service.job</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_schedule" string="Schedule" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_start" string="Start" type="object"
+                            class="btn-primary" invisible="state != 'scheduled'"/>
+                    <button name="action_done" string="Complete" type="object"
+                            class="btn-primary" invisible="state != 'in_progress'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="asset_id"/>
+                            <field name="ticket_id"/>
+                            <field name="job_type"/>
+                            <field name="technician_id"/>
+                            <field name="scheduled_date"/>
+                            <field name="date_done"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="labour_hours"/>
+                            <field name="hourly_rate"/>
+                            <field name="parts_cost"/>
+                            <field name="labour_cost"/>
+                            <field name="total_cost"/>
+                            <field name="under_warranty"/>
+                            <field name="billable"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="description"/>
+                        <field name="diagnosis"/>
+                        <field name="parts_used"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_service_job" model="ir.actions.act_window">
+        <field name="name">Service Jobs</field>
+        <field name="res_model">vuma.service.job</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_rma_list" model="ir.ui.view">
+        <field name="name">vuma.rma.list</field>
+        <field name="model">vuma.rma</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="invoice_id"/>
+                <field name="reason"/>
+                <field name="request_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_rma_form" model="ir.ui.view">
+        <field name="name">vuma.rma.form</field>
+        <field name="model">vuma.rma</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_submit" string="Submit" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_approve" string="Approve" type="object"
+                            class="btn-primary" invisible="state != 'submitted'"/>
+                    <button name="action_reject" string="Reject" type="object"
+                            class="btn-secondary" invisible="state != 'submitted'"/>
+                    <button name="action_receive" string="Receive" type="object"
+                            class="btn-primary" invisible="state != 'approved'"/>
+                    <button name="action_inspect" string="Inspect" type="object"
+                            class="btn-primary" invisible="state != 'received'"/>
+                    <button name="action_create_credit_note" string="Create Credit Note" type="object"
+                            class="btn-primary" invisible="state != 'inspected'"/>
+                    <button name="action_close" string="Close" type="object"
+                            class="btn-secondary" invisible="state != 'credited'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="invoice_id"/>
+                            <field name="picking_id"/>
+                            <field name="ticket_id"/>
+                            <field name="reason"/>
+                        </group>
+                        <group>
+                            <field name="request_date"/>
+                            <field name="received_date"/>
+                            <field name="inspected_by_id"/>
+                            <field name="credit_note_id"/>
+                        </group>
+                    </group>
+                    <field name="description"/>
+                    <field name="line_ids" readonly="state not in ('draft','approved')">
+                        <list editable="bottom">
+                            <field name="product_id"/>
+                            <field name="lot_id"/>
+                            <field name="quantity"/>
+                            <field name="received_qty" readonly="1"/>
+                            <field name="disposition"/>
+                            <field name="credit_amount"/>
+                            <field name="notes"/>
+                        </list>
+                    </field>
+                    <field name="notes"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_rma" model="ir.actions.act_window">
+        <field name="name">RMAs</field>
+        <field name="res_model">vuma.rma</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_service_root" name="Service &amp; Assets" sequence="87"/>
+    <menuitem id="menu_service_tickets" name="Service Tickets" parent="menu_service_root"
+              action="action_service_ticket" sequence="10"/>
+    <menuitem id="menu_customer_assets" name="Customer Assets" parent="menu_service_root"
+              action="action_customer_asset" sequence="20"/>
+    <menuitem id="menu_service_jobs" name="Service Jobs" parent="menu_service_root"
+              action="action_service_job" sequence="30"/>
+    <menuitem id="menu_rma" name="RMAs" parent="menu_service_root"
+              action="action_rma" sequence="40"/>
+</odoo>

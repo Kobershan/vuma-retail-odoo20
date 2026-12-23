@@ -262,6 +262,14 @@ class VumaDeliveryTrip(models.Model):
     driver_id = fields.Many2one(
         'res.users', string='Driver', required=True, index=True)
     vehicle = fields.Char(string='Vehicle')
+    route_id = fields.Many2one(
+        'vuma.route', string='Area Route', index=True,
+        domain="[('company_id', 'in', [company_id, False])]",
+        help='Load deliveries for customers assigned to this route. When '
+             'empty, Load Deliveries falls back to the town text.')
+    area_id = fields.Many2one(
+        'vuma.route.area', string='Area / Zone', related='route_id.area_id',
+        store=True, readonly=True)
     town = fields.Char(string='Town / Route', index=True)
     state = fields.Selection(
         [('draft', 'Draft'), ('loading', 'Loading'),
@@ -353,6 +361,11 @@ class VumaDeliveryTrip(models.Model):
             trip.variance = (trip.float_amount or 0.0) + collected \
                 - (trip.total_expenses or 0.0) - (trip.cash_returned or 0.0)
 
+    @api.onchange('route_id')
+    def _onchange_route_id(self):
+        if self.route_id:
+            self.town = self.route_id.area_id.name or self.route_id.name
+
     def action_load_deliveries(self):
         for trip in self:
             domain = [
@@ -361,7 +374,9 @@ class VumaDeliveryTrip(models.Model):
                 ('state', 'in', ('confirmed', 'assigned')),
                 ('vuma_trip_id', '=', False),
             ]
-            if trip.town:
+            if trip.route_id:
+                domain.append(('partner_id.vuma_route_id', '=', trip.route_id.id))
+            elif trip.town:
                 domain.append(('partner_id.city', 'ilike', trip.town))
             pickings = self.env['stock.picking'].search(domain, limit=50)
             trip.picking_ids = [Command.set(pickings.ids)]

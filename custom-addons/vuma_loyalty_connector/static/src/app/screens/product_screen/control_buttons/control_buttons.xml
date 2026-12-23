@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates id="template" xml:space="preserve">
+    <t t-name="vuma_loyalty_connector.ControlButtons" t-inherit="point_of_sale.ControlButtons" t-inherit-mode="extension">
+        <xpath expr="//t[@t-if='this.props.showRemainingButtons']/div[hasclass('control-buttons-modal')]" position="inside">
+            <t t-if="this.vumaLoyaltyEnabled"
+               t-call="point_of_sale.controlButton"
+               icon="'star'"
+               btnText.translate="Vuma Loyalty"
+               btnClasses="'btn-secondary '"
+               onClick="() => this.onClickVumaLoyalty()">
+            </t>
+        </xpath>
+    </t>
+</templates>

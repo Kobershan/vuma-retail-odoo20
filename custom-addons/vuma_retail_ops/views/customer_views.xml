@@ -57,7 +57,11 @@
                             </div>
                             <field name="phone" widget="phone"/>
                             <field name="vat"/>
-                            <field name="ref" string="Account Reference"/>
+                            <field name="ref" string="Debtor / Account Number"
+                                   placeholder="e.g. C001 or Arch debtor number"/>
+                            <field name="vuma_company_id" string="Company"
+                                   options="{'no_create': True}"
+                                   placeholder="Uploaded under Trade Rite / Siyaya DC"/>
                             <field name="street" string="Street Address"
                                    placeholder="e.g. 12 Samora Machel Avenue"/>
                             <field name="vuma_building_name"
@@ -122,6 +126,23 @@
                         </group>
                     </group>
 
+                    <group string="Area, Route &amp; Team" name="vuma_area_route">
+                        <group>
+                            <field name="vuma_area_id" options="{'no_create': True}"/>
+                            <field name="vuma_route_id" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="vuma_route_team_name" readonly="1"/>
+                            <field name="vuma_route_user_name" readonly="1"/>
+                            <div class="text-muted">
+                                Assigning a route copies its area, team and
+                                default salesperson onto this customer. Change
+                                the team or rep once on the route and every
+                                customer on that route follows it.
+                            </div>
+                        </group>
+                    </group>
+
                     <group>
                         <group string="Account Rating" name="vuma_rating">
                             <field name="vuma_account_rating" widget="badge"/>
@@ -138,6 +159,13 @@
                                name="vuma_groups">
                             <field name="vuma_customer_group_ids"
                                    widget="many2many_tags"/>
+                            <field name="vuma_debtor_category_ids"
+                                   widget="many2many_tags"/>
+                            <field name="vuma_debtor_department_ids"
+                                   widget="many2many_tags"/>
+                            <div class="text-muted">
+                                Customer Groups, Categories and Departments are your own account classifications (for example key accounts, multi-store groups, buying groups or departments). Use the <b>Groups Board</b>, <b>Categories Board</b> and <b>Departments Board</b> under Debtors to drag several customers into them at once.
+                            </div>
                             <field name="vuma_allowed_price_list_ids"
                                    widget="many2many_tags"/>
                             <field name="vuma_discount_percent"/>
@@ -350,7 +378,10 @@
                         <group string="Tax &amp; Account" name="vuma_settings_tax">
                             <field name="vat" string="VAT Number"
                                    placeholder="e.g. 4-123456-A"/>
-                            <field name="ref" string="Account Reference"/>
+                            <field name="ref" string="Debtor / Account Number"
+                                   placeholder="e.g. C001 or Arch debtor number"/>
+                            <field name="vuma_company_id" string="Company"
+                                   options="{'no_create': True}"/>
                             <field name="lang" string="Documents Language"/>
                         </group>
                     </group>
@@ -411,10 +442,20 @@
         <field name="inherit_id" ref="base.view_partner_tree"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='display_name']" position="after">
+                <field name="ref" string="Debtor No." optional="show"/>
+                <field name="vuma_company_id" string="Company" optional="show"
+                       options="{'no_create': True}"/>
                 <field name="vuma_account_rating" optional="show"
                        widget="badge"/>
-                <field name="vuma_customer_group_ids" optional="hide"
-                       widget="many2many_tags"/>
+                <field name="vuma_area_id" optional="show"/>
+                <field name="vuma_route_id" optional="show"/>
+                <field name="vuma_route_team_name" optional="hide"/>
+                <field name="vuma_customer_group_ids" optional="show"
+                       widget="many2many_tags" string="Customer Groups"/>
+                <field name="vuma_debtor_category_ids" optional="show"
+                       widget="many2many_tags" string="Customer Categories"/>
+                <field name="vuma_debtor_department_ids" optional="show"
+                       widget="many2many_tags" string="Customer Departments"/>
                 <field name="vuma_discount_percent" optional="hide"/>
                 <field name="vuma_outstanding_balance" optional="hide"
                        sum="Outstanding"/>
@@ -430,8 +471,18 @@
         <field name="inherit_id" ref="base.view_res_partner_filter"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='category_id']" position="after">
+                <field name="ref" string="Debtor / Account Number"
+                       filter_domain="[('ref', 'ilike', self)]"/>
+                <field name="vuma_company_id" string="Company"/>
+                <field name="vuma_area_id" string="Area / Zone"/>
+                <field name="vuma_route_id" string="Route"/>
+                <field name="vuma_team_id" string="Route Team"/>
                 <field name="vuma_customer_group_ids" string="Customer Group"
                        filter_domain="[('vuma_customer_group_ids', 'in', self)]"/>
+                <field name="vuma_debtor_category_ids" string="Customer Category"
+                       filter_domain="[('vuma_debtor_category_ids', 'in', self)]"/>
+                <field name="vuma_debtor_department_ids" string="Customer Department"
+                       filter_domain="[('vuma_debtor_department_ids', 'in', self)]"/>
             </xpath>
             <xpath expr="//filter[@name='inactive']" position="before">
                 <filter name="vuma_customer_a_rating" string="Rating A"
@@ -445,8 +496,20 @@
             <xpath expr="//group" position="inside">
                 <filter name="vuma_group_by_rating" string="Account Rating"
                         context="{'group_by': 'vuma_account_rating'}"/>
+                <filter name="vuma_group_by_company" string="Company"
+                        context="{'group_by': 'vuma_company_id'}"/>
+                <filter name="vuma_group_by_area" string="Area / Zone"
+                        context="{'group_by': 'vuma_area_id'}"/>
+                <filter name="vuma_group_by_route" string="Route"
+                        context="{'group_by': 'vuma_route_id'}"/>
+                <filter name="vuma_group_by_team" string="Route Team"
+                        context="{'group_by': 'vuma_team_id'}"/>
                 <filter name="vuma_group_by_customer_group" string="Customer Group"
                         context="{'group_by': 'vuma_customer_group_ids'}"/>
+                <filter name="vuma_group_by_customer_category" string="Customer Category"
+                        context="{'group_by': 'vuma_debtor_category_ids'}"/>
+                <filter name="vuma_group_by_customer_department" string="Customer Department"
+                        context="{'group_by': 'vuma_debtor_department_ids'}"/>
             </xpath>
         </field>
     </record>
@@ -472,6 +535,10 @@
         <field name="model">vuma.customer.group</field>
         <field name="arch" type="xml">
             <form>
+                <header>
+                    <button name="action_vuma_allocate_customers" type="object"
+                            string="Allocate Customers" class="btn-primary"/>
+                </header>
                 <sheet>
                     <widget name="web_ribbon" title="Archived"
                             bg_color="text-bg-danger" invisible="active"/>

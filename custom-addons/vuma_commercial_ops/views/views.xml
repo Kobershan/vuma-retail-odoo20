@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_customer_agreement_list" model="ir.ui.view">
+        <field name="name">vuma.customer.agreement.list</field>
+        <field name="model">vuma.customer.agreement</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="agreement_type"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="target_amount"/>
+                <field name="rebate_percent"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_customer_agreement_form" model="ir.ui.view">
+        <field name="name">vuma.customer.agreement.form</field>
+        <field name="model">vuma.customer.agreement</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_activate" string="Activate" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_compute_claim" string="Compute Claim" type="object"
+                            class="btn-primary" invisible="state not in ('active','claimed')"/>
+                    <button name="action_close" string="Close" type="object"
+                            class="btn-secondary" invisible="state != 'claimed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="agreement_type"/>
+                            <field name="product_category_id"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="target_amount"/>
+                            <field name="rebate_percent"/>
+                            <field name="settlement_period"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Claims"><field name="claim_ids" readonly="1"/></page>
+                        <page string="Notes"><field name="notes"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_customer_agreement" model="ir.actions.act_window">
+        <field name="name">Customer Agreements</field>
+        <field name="res_model">vuma.customer.agreement</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_customer_rebate_claim_list" model="ir.ui.view">
+        <field name="name">vuma.customer.rebate.claim.list</field>
+        <field name="model">vuma.customer.rebate.claim</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="agreement_id"/>
+                <field name="partner_id"/>
+                <field name="sales_base" sum="Sales Base"/>
+                <field name="rebate_percent"/>
+                <field name="rebate_amount" sum="Rebate"/>
+                <field name="state" widget="badge"/>
+                <field name="credit_note_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_customer_rebate_claim_form" model="ir.ui.view">
+        <field name="name">vuma.customer.rebate.claim.form</field>
+        <field name="model">vuma.customer.rebate.claim</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_approve" string="Approve" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_create_credit_note" string="Create Credit Note" type="object"
+                            class="btn-primary" invisible="state != 'approved'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="agreement_id"/>
+                            <field name="partner_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="date"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="sales_base"/>
+                            <field name="rebate_percent"/>
+                            <field name="rebate_amount"/>
+                            <field name="credit_note_id"/>
+                        </group>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_customer_rebate_claim" model="ir.actions.act_window">
+        <field name="name">Customer Rebate Claims</field>
+        <field name="res_model">vuma.customer.rebate.claim</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_marketing_campaign_list" model="ir.ui.view">
+        <field name="name">vuma.marketing.campaign.list</field>
+        <field name="model">vuma.marketing.campaign</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="channel"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="budget" sum="Budget"/>
+                <field name="actual_cost" sum="Actual Cost"/>
+                <field name="actual_revenue" sum="Revenue"/>
+                <field name="roi_percent"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_marketing_campaign_form" model="ir.ui.view">
+        <field name="name">vuma.marketing.campaign.form</field>
+        <field name="model">vuma.marketing.campaign</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_activate" string="Activate" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_complete" string="Complete" type="object"
+                            class="btn-primary" invisible="state != 'active'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="channel"/>
+                            <field name="target_segment"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="budget"/>
+                            <field name="actual_cost"/>
+                            <field name="expected_revenue"/>
+                            <field name="actual_revenue"/>
+                            <field name="roi_percent"/>
+                            <field name="lead_count"/>
+                            <field name="order_count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Leads"><field name="lead_ids" readonly="1"/></page>
+                        <page string="Orders"><field name="order_ids" readonly="1"/></page>
+                        <page string="Notes"><field name="notes"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_marketing_campaign" model="ir.actions.act_window">
+        <field name="name">Marketing Campaigns</field>
+        <field name="res_model">vuma.marketing.campaign</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_commercial_root" name="Commercial &amp; Growth" sequence="90"/>
+    <menuitem id="menu_customer_agreement" name="Customer Agreements" parent="menu_commercial_root"
+              action="action_customer_agreement" sequence="10"/>
+    <menuitem id="menu_customer_rebate_claim" name="Customer Rebate Claims" parent="menu_commercial_root"
+              action="action_customer_rebate_claim" sequence="20"/>
+    <menuitem id="menu_marketing_campaign" name="Marketing Campaigns" parent="menu_commercial_root"
+              action="action_marketing_campaign" sequence="30"/>
+</odoo>

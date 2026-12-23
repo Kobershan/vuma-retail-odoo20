@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_website_form_vuma_loyalty_connector" model="ir.ui.view">
+        <field name="name">website.form.vuma.loyalty.connector</field>
+        <field name="model">website</field>
+        <field name="inherit_id" ref="website.view_website_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='company_id']" position="after">
+                <field name="vuma_loyalty_connection_id" options="{'no_create': True}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

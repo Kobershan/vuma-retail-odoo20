@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,operation,domain
+access_vuma_pulse_connection_system,Vuma Pulse connection system,model_vuma_pulse_connection,vuma_pulse_connector.group_vuma_pulse_connector_manager,crud,
+access_vuma_pulse_connection_user,Vuma Pulse connection read,model_vuma_pulse_connection,base.group_user,r,
+access_vuma_pulse_credentials_wizard,Vuma Pulse credentials wizard,model_vuma_pulse_credentials_wizard,vuma_pulse_connector.group_vuma_pulse_connector_manager,crud,

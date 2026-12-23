@@ -55,6 +55,25 @@ def _denied():
     return _fail('You do not have access to the import tool.', 403)
 
 
+def _allowed_companies():
+    """Companies the logged-in user may upload into."""
+    companies = request.env.user.company_ids.filtered(lambda c: c.active)
+    if not companies:
+        companies = request.env.company
+    return companies.sorted(lambda c: c.id)
+
+
+def _resolve_company(value):
+    """Validate the chosen upload company against the user's allowed companies."""
+    if value in (None, '', False):
+        return None
+    company = request.env['res.company'].sudo().browse(_int(value)).exists()
+    if not company or company not in _allowed_companies():
+        raise UserError(
+            'You cannot upload to that company. Choose one of your allowed companies.')
+    return company
+
+
 class VumaImportController(http.Controller):
 
     # ------------------------------------------------------------------ #
@@ -70,6 +89,7 @@ class VumaImportController(http.Controller):
             'title': 'Data Import',
             'user': request.env.user,
             'company': request.env.company,
+            'companies': _allowed_companies(),
         })
 
     # ------------------------------------------------------------------ #
@@ -88,8 +108,11 @@ class VumaImportController(http.Controller):
         if not blob:
             return _fail('The chosen file is empty.')
         try:
+            company = _resolve_company(
+                request.httprequest.form.get('company_id')
+                or request.params.get('company_id'))
             _record, payload = request.env['vuma.import.file'].\
-                create_from_upload(attachment.filename or '', blob)
+                create_from_upload(attachment.filename or '', blob, company=company)
         except UserError as error:
             return _fail(error)
         except Exception:  # noqa: BLE001 - never leak a traceback to the UI
@@ -103,7 +126,7 @@ class VumaImportController(http.Controller):
         if not _allowed():
             return _denied()
         schema_type = request.params.get('schema_type') or 'product'
-        if schema_type not in ('product', 'debtor'):
+        if schema_type not in ('product', 'debtor', 'creditor'):
             return _fail('Unknown data set.', 400)
         return _ok(request.env['vuma.import.file']._schema_payload(schema_type))
 
@@ -150,8 +173,11 @@ class VumaImportController(http.Controller):
         if not record:
             return _fail('Unknown import file, please upload again.', 404)
         try:
+            company = _resolve_company(
+                body.get('companyId') or body.get('company_id')) \
+                or record.company_id or request.env.company
             stats = record.action_commit(
-                body.get('columnMappings') or {}, request.env.company)
+                body.get('columnMappings') or {}, company)
         except UserError as error:
             return _fail(error)
         except Exception:  # noqa: BLE001 - reported, never leaked
@@ -170,7 +196,7 @@ class VumaImportController(http.Controller):
         if not _allowed():
             return _denied()
         schema_type = request.params.get('schema_type') or 'product'
-        if schema_type not in ('product', 'debtor'):
+        if schema_type not in ('product', 'debtor', 'creditor'):
             return _fail('Unknown data set.', 400)
         records = request.env['vuma.import.profile'].search(
             [('schema_type', '=', schema_type)], order='name')
@@ -195,7 +221,7 @@ class VumaImportController(http.Controller):
         if not record:
             return _fail('Unknown import file, please upload again.', 404)
         schema_type = body.get('schemaType') or record.schema_type
-        if schema_type not in ('product', 'debtor'):
+        if schema_type not in ('product', 'debtor', 'creditor'):
             return _fail('Unknown data set.')
         try:
             mapping = record._clean_mapping(

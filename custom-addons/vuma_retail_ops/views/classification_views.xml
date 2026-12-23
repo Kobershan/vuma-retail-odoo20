@@ -1,0 +1,376 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ================================================================
+         Stock groups
+         ================================================================ -->
+    <record id="view_vuma_stock_group_list" model="ir.ui.view">
+        <field name="name">vuma.stock.group.list</field>
+        <field name="model">vuma.stock.group</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="product_count" readonly="1"/>
+                <field name="active" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_stock_group_form" model="ir.ui.view">
+        <field name="name">vuma.stock.group.form</field>
+        <field name="model">vuma.stock.group</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived"
+                            bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Fast Moving / Promotional"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="code"/>
+                            <field name="sequence"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="product_count" readonly="1"/>
+                        </group>
+                    </group>
+                    <field name="description" placeholder="What belongs in this stock group?"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vuma_stock_group_search" model="ir.ui.view">
+        <field name="name">vuma.stock.group.search</field>
+        <field name="model">vuma.stock.group</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="code"/>
+                <filter string="Archived" name="inactive"
+                        domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_vuma_stock_group" model="ir.actions.act_window">
+        <field name="name">Stock Groups</field>
+        <field name="res_model">vuma.stock.group</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_stock_group_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create stock groups</p>
+            <p>
+                Use stock groups such as Fast Moving, Promotional or Seasonal
+                alongside the standard Categories and Departments. Products can
+                belong to more than one stock group.
+            </p>
+        </field>
+    </record>
+
+    <record id="menu_vuma_product_categories" model="ir.ui.menu">
+        <field name="name">Product Categories</field>
+        <field name="parent_id" ref="vuma_retail_ops.menu_vuma_warehouse"/>
+        <field name="action" ref="product.product_category_action_form"/>
+        <field name="sequence">44</field>
+    </record>
+
+    <record id="menu_vuma_stock_groups" model="ir.ui.menu">
+        <field name="name">Stock Groups</field>
+        <field name="parent_id" ref="vuma_retail_ops.menu_vuma_warehouse"/>
+        <field name="action" ref="action_vuma_stock_group"/>
+        <field name="sequence">46</field>
+    </record>
+
+    <record id="menu_vuma_stock_group_config" model="ir.ui.menu">
+        <field name="name">Stock Groups</field>
+        <field name="parent_id" ref="stock.menu_stock_config_settings"/>
+        <field name="action" ref="action_vuma_stock_group"/>
+        <field name="sequence">116</field>
+    </record>
+
+    <!-- ================================================================
+         Partner categories, departments and creditor groups
+         ================================================================ -->
+    <record id="view_vuma_partner_classification_list" model="ir.ui.view">
+        <field name="name">vuma.partner.classification.list</field>
+        <field name="model">vuma.partner.classification</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="scope"/>
+                <field name="kind"/>
+                <field name="partner_count" readonly="1"/>
+                <field name="active" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_partner_classification_form" model="ir.ui.view">
+        <field name="name">vuma.partner.classification.form</field>
+        <field name="model">vuma.partner.classification</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived"
+                            bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Classification name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="scope"/>
+                            <field name="kind"/>
+                            <field name="code"/>
+                            <field name="sequence"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="partner_count" readonly="1"/>
+                        </group>
+                    </group>
+                    <field name="description" placeholder="What belongs in this classification?"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vuma_partner_classification_search" model="ir.ui.view">
+        <field name="name">vuma.partner.classification.search</field>
+        <field name="model">vuma.partner.classification</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="scope"/>
+                <field name="kind"/>
+                <filter string="Archived" name="inactive"
+                        domain="[('active', '=', False)]"/>
+                <group>
+                    <filter string="Applies To" name="group_scope"
+                            context="{'group_by': 'scope'}"/>
+                    <filter string="Type" name="group_kind"
+                            context="{'group_by': 'kind'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Customer categories list -->
+    <record id="action_vuma_debtor_category" model="ir.actions.act_window">
+        <field name="name">Customer Categories</field>
+        <field name="res_model">vuma.partner.classification</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_partner_classification_search"/>
+        <field name="domain">[('scope', '=', 'debtor'), ('kind', '=', 'category')]</field>
+        <field name="context">{'default_scope': 'debtor', 'default_kind': 'category'}</field>
+    </record>
+
+    <!-- Customer departments list -->
+    <record id="action_vuma_debtor_department" model="ir.actions.act_window">
+        <field name="name">Customer Departments</field>
+        <field name="res_model">vuma.partner.classification</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_partner_classification_search"/>
+        <field name="domain">[('scope', '=', 'debtor'), ('kind', '=', 'department')]</field>
+        <field name="context">{'default_scope': 'debtor', 'default_kind': 'department'}</field>
+    </record>
+
+    <!-- Creditor groups list -->
+    <record id="action_vuma_creditor_group" model="ir.actions.act_window">
+        <field name="name">Creditor Groups</field>
+        <field name="res_model">vuma.partner.classification</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_partner_classification_search"/>
+        <field name="domain">[('scope', '=', 'creditor'), ('kind', '=', 'group')]</field>
+        <field name="context">{'default_scope': 'creditor', 'default_kind': 'group'}</field>
+    </record>
+
+    <!-- Creditor categories list -->
+    <record id="action_vuma_creditor_category" model="ir.actions.act_window">
+        <field name="name">Creditor Categories</field>
+        <field name="res_model">vuma.partner.classification</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_partner_classification_search"/>
+        <field name="domain">[('scope', '=', 'creditor'), ('kind', '=', 'category')]</field>
+        <field name="context">{'default_scope': 'creditor', 'default_kind': 'category'}</field>
+    </record>
+
+    <!-- Creditor departments list -->
+    <record id="action_vuma_creditor_department" model="ir.actions.act_window">
+        <field name="name">Creditor Departments</field>
+        <field name="res_model">vuma.partner.classification</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vuma_partner_classification_search"/>
+        <field name="domain">[('scope', '=', 'creditor'), ('kind', '=', 'department')]</field>
+        <field name="context">{'default_scope': 'creditor', 'default_kind': 'department'}</field>
+    </record>
+
+    <record id="menu_vuma_debtor_categories" model="ir.ui.menu">
+        <field name="name">Customer Categories</field>
+        <field name="parent_id" ref="menu_vuma_debtors"/>
+        <field name="action" ref="action_vuma_debtor_category"/>
+        <field name="sequence">18</field>
+    </record>
+    <record id="menu_vuma_debtor_departments" model="ir.ui.menu">
+        <field name="name">Customer Departments</field>
+        <field name="parent_id" ref="menu_vuma_debtors"/>
+        <field name="action" ref="action_vuma_debtor_department"/>
+        <field name="sequence">19</field>
+    </record>
+
+    <record id="menu_vuma_creditor_groups" model="ir.ui.menu">
+        <field name="name">Creditor Groups</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_vuma_creditor_group"/>
+        <field name="sequence">9</field>
+    </record>
+    <record id="menu_vuma_creditor_categories" model="ir.ui.menu">
+        <field name="name">Creditor Categories</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_vuma_creditor_category"/>
+        <field name="sequence">10</field>
+    </record>
+    <record id="menu_vuma_creditor_departments" model="ir.ui.menu">
+        <field name="name">Creditor Departments</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_vuma_creditor_department"/>
+        <field name="sequence">11</field>
+    </record>
+
+    <!-- ================================================================
+         Classification boards (drag and drop)
+         ================================================================ -->
+    <record id="action_vuma_stock_category_board" model="ir.actions.client">
+        <field name="name">Product Categories Board</field>
+        <field name="tag">vuma_retail_ops.stock_category_board</field>
+    </record>
+    <record id="action_vuma_stock_department_board" model="ir.actions.client">
+        <field name="name">Stock Departments Board</field>
+        <field name="tag">vuma_retail_ops.stock_department_board</field>
+    </record>
+    <record id="action_vuma_stock_group_board" model="ir.actions.client">
+        <field name="name">Stock Groups Board</field>
+        <field name="tag">vuma_retail_ops.stock_group_board</field>
+    </record>
+
+    <record id="menu_vuma_stock_category_board" model="ir.ui.menu">
+        <field name="name">Product Categories Board</field>
+        <field name="parent_id" ref="vuma_retail_ops.menu_vuma_warehouse"/>
+        <field name="action" ref="action_vuma_stock_category_board"/>
+        <field name="sequence">5</field>
+        <field name="group_ids" eval="[(4, ref('stock.group_stock_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+    <record id="menu_vuma_stock_department_board" model="ir.ui.menu">
+        <field name="name">Stock Departments Board</field>
+        <field name="parent_id" ref="vuma_retail_ops.menu_vuma_warehouse"/>
+        <field name="action" ref="action_vuma_stock_department_board"/>
+        <field name="sequence">6</field>
+        <field name="group_ids" eval="[(4, ref('stock.group_stock_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+    <record id="menu_vuma_stock_group_board" model="ir.ui.menu">
+        <field name="name">Stock Groups Board</field>
+        <field name="parent_id" ref="vuma_retail_ops.menu_vuma_warehouse"/>
+        <field name="action" ref="action_vuma_stock_group_board"/>
+        <field name="sequence">7</field>
+        <field name="group_ids" eval="[(4, ref('stock.group_stock_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+
+    <record id="action_vuma_debtor_category_board" model="ir.actions.client">
+        <field name="name">Customer Categories Board</field>
+        <field name="tag">vuma_retail_ops.debtor_category_board</field>
+    </record>
+    <record id="action_vuma_debtor_department_board" model="ir.actions.client">
+        <field name="name">Customer Departments Board</field>
+        <field name="tag">vuma_retail_ops.debtor_department_board</field>
+    </record>
+    <record id="menu_vuma_debtor_category_board" model="ir.ui.menu">
+        <field name="name">Categories Board</field>
+        <field name="parent_id" ref="menu_vuma_debtors"/>
+        <field name="action" ref="action_vuma_debtor_category_board"/>
+        <field name="sequence">8</field>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_sales_rep')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_debtors')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+    <record id="menu_vuma_debtor_department_board" model="ir.ui.menu">
+        <field name="name">Departments Board</field>
+        <field name="parent_id" ref="menu_vuma_debtors"/>
+        <field name="action" ref="action_vuma_debtor_department_board"/>
+        <field name="sequence">9</field>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_sales_rep')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_debtors')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+
+    <record id="action_vuma_creditor_group_board" model="ir.actions.client">
+        <field name="name">Creditor Groups Board</field>
+        <field name="tag">vuma_retail_ops.creditor_group_board</field>
+    </record>
+    <record id="action_vuma_creditor_category_board" model="ir.actions.client">
+        <field name="name">Creditor Categories Board</field>
+        <field name="tag">vuma_retail_ops.creditor_category_board</field>
+    </record>
+    <record id="action_vuma_creditor_department_board" model="ir.actions.client">
+        <field name="name">Creditor Departments Board</field>
+        <field name="tag">vuma_retail_ops.creditor_department_board</field>
+    </record>
+    <record id="menu_vuma_creditor_group_board" model="ir.ui.menu">
+        <field name="name">Groups Board</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_vuma_creditor_group_board"/>
+        <field name="sequence">6</field>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_creditors')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+    <record id="menu_vuma_creditor_category_board" model="ir.ui.menu">
+        <field name="name">Categories Board</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_vuma_creditor_category_board"/>
+        <field name="sequence">7</field>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_creditors')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+    <record id="menu_vuma_creditor_department_board" model="ir.ui.menu">
+        <field name="name">Departments Board</field>
+        <field name="parent_id" ref="menu_vuma_creditors"/>
+        <field name="action" ref="action_vuma_creditor_department_board"/>
+        <field name="sequence">8</field>
+        <field name="group_ids" eval="[(4, ref('vuma_retail_ops.group_vuma_creditors')),
+                                       (4, ref('vuma_retail_ops.group_vuma_ops_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_finance_manager')),
+                                       (4, ref('vuma_retail_ops.group_vuma_owner')),
+                                       (4, ref('base.group_system'))]"/>
+    </record>
+
+</odoo>

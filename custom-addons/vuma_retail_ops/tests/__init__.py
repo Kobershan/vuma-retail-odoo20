@@ -10,3 +10,7 @@ from . import test_customer_settings
 from . import test_creditors
 from . import test_supplier_codes
 from . import test_label_delivery_cod
+from . import test_routes_debtor_number
+from . import test_customer_group_board
+from . import test_supplier_group_board
+from . import test_classifications_board

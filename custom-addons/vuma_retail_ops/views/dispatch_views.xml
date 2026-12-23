@@ -70,6 +70,8 @@
                 <field name="date"/>
                 <field name="driver_id"/>
                 <field name="vehicle"/>
+                <field name="route_id" optional="show"/>
+                <field name="area_id" optional="show"/>
                 <field name="town"/>
                 <field name="picking_count"/>
                 <field name="pod_pending_count" decoration-danger="pod_pending_count &gt; 0"/>
@@ -109,6 +111,8 @@
                             <field name="date"/>
                             <field name="driver_id"/>
                             <field name="vehicle"/>
+                            <field name="route_id"/>
+                            <field name="area_id" readonly="1"/>
                             <field name="town"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                         </group>

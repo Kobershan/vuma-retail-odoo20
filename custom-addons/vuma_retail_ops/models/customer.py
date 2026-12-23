@@ -17,7 +17,7 @@ without copying accounting data.
 """
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
-from odoo.fields import Domain
+from odoo.fields import Command, Domain
 
 
 class VumaCustomerGroup(models.Model):
@@ -51,6 +51,219 @@ class VumaCustomerGroup(models.Model):
             if not 0.0 <= group.discount_percent <= 100.0:
                 raise ValidationError(_(
                     'A customer group discount must be between 0 and 100%%.'))
+
+    # ------------------------------------------------------------------
+    # Group allocation helpers: form button, bulk wizard and drag/drop board
+    # ------------------------------------------------------------------
+    def action_vuma_allocate_customers(self):
+        self.ensure_one()
+        return self.env['vuma.customer.group.allocate.wizard']._vuma_open_wizard(
+            group_id=self.id, mode='add')
+
+    @api.model
+    def _vuma_board_card(self, partner, group_names_by_id):
+        area = partner.vuma_area_id.name or (
+            partner.vuma_route_id.area_id.name if partner.vuma_route_id else '')
+        return {
+            'id': partner.id,
+            'name': partner.name or '',
+            'ref': partner.ref or '',
+            'email': partner.email or '',
+            'phone': partner.phone or '',
+            'city': partner.city or '',
+            'area': area or '',
+            'route': partner.vuma_route_id.name if partner.vuma_route_id else '',
+            'company': partner.vuma_company_id.name if partner.vuma_company_id else '',
+            'rating': partner.vuma_account_rating or '',
+            'meta': ' · '.join(part for part in [
+                partner.city,
+                area,
+                partner.vuma_route_id.name if partner.vuma_route_id else '',
+                partner.vuma_company_id.name if partner.vuma_company_id else '',
+            ] if part),
+            'group_ids': [gid for gid in partner.vuma_customer_group_ids.ids
+                          if gid in group_names_by_id],
+            'group_names': [group_names_by_id[g.id]
+                            for g in partner.vuma_customer_group_ids
+                            if g.id in group_names_by_id],
+        }
+
+    @api.model
+    def vuma_group_board_snapshot(self, search=None, limit=500):
+        """Data for the drag-and-drop Customer Groups Board."""
+        self.check_access('read')
+        search = (search or '').strip()
+        try:
+            limit = max(25, min(int(limit or 500), 2000))
+        except (TypeError, ValueError):
+            limit = 500
+        Partner = self.env['res.partner'].sudo()
+        domain = [
+            ('active', '=', True),
+            ('customer_rank', '>', 0),
+            ('parent_id', '=', False),
+        ]
+        if search:
+            domain += [
+                '|', '|', '|', '|', '|',
+                ('name', 'ilike', search),
+                ('ref', 'ilike', search),
+                ('email', 'ilike', search),
+                ('phone', 'ilike', search),
+                ('city', 'ilike', search),
+                ('street', 'ilike', search),
+            ]
+        total_count = Partner.search_count(domain)
+        partners = Partner.search(domain, order='name, id', limit=limit)
+        groups = self.search([], order='sequence, name, id')
+        group_names_by_id = {group.id: group.name for group in groups}
+        group_cards = {group.id: [] for group in groups}
+        ungrouped = []
+        for partner in partners:
+            card = self._vuma_board_card(partner, group_names_by_id)
+            if not card['group_ids']:
+                ungrouped.append(card)
+            for group_id in card['group_ids']:
+                group_cards[group_id].append(card)
+        return {
+            'groups': [{
+                'id': group.id,
+                'name': group.name,
+                'code': group.code or '',
+                'description': group.description or '',
+                'discount_percent': group.discount_percent or 0.0,
+                'meta': (
+                    _('%s%% suggested discount', group.discount_percent)
+                    if group.discount_percent else ''),
+                'partner_count': len(group_cards[group.id]),
+                'count': len(group_cards[group.id]),
+                'customers': group_cards[group.id],
+                'items': group_cards[group.id],
+            } for group in groups],
+            'ungrouped': ungrouped,
+            'total_customers': total_count,
+            'shown_customers': len(partners),
+            'total_items': total_count,
+            'shown_items': len(partners),
+            'truncated': total_count > len(partners),
+            'limit': limit,
+            'search': search,
+        }
+
+    @api.model
+    def vuma_group_drop_customer(self, partner_id, target_group_id=None, source_group_id=None):
+        """Move/add/remove a customer between groups from the board.
+
+        Dragging a customer from one group to another moves it; dragging from
+        the ungrouped column adds it; dropping on the ungrouped column clears
+        all of its customer groups.
+        """
+        self.check_access('write')
+        Partner = self.env['res.partner']
+        partner = Partner.browse(int(partner_id or 0)).exists()
+        if not partner:
+            raise ValidationError(_('Customer not found.'))
+        if partner.customer_rank <= 0:
+            raise ValidationError(_(
+                'Only customers can be allocated to a customer group.'))
+        target_group = None
+        if target_group_id:
+            target_group = self.browse(int(target_group_id)).exists()
+            if not target_group:
+                raise ValidationError(_('Target customer group not found.'))
+        source_group = None
+        if source_group_id:
+            source_group = self.browse(int(source_group_id)).exists()
+        if target_group:
+            if source_group and source_group != target_group \
+                    and partner in source_group.partner_ids:
+                source_group.write({'partner_ids': [Command.unlink(partner.id)]})
+            if partner not in target_group.partner_ids:
+                target_group.write({'partner_ids': [Command.link(partner.id)]})
+            return {
+                'ok': True,
+                'partner_id': partner.id,
+                'group_id': target_group.id,
+                'message': _('%s allocated to %s.', partner.display_name, target_group.name),
+            }
+        groups = self.with_context(active_test=False).search([
+            ('partner_ids', 'in', partner.id),
+        ])
+        for group in groups:
+            group.write({'partner_ids': [Command.unlink(partner.id)]})
+        return {
+            'ok': True,
+            'partner_id': partner.id,
+            'group_id': False,
+            'message': _('%s removed from all customer groups.', partner.display_name),
+        }
+
+    @api.model
+    def vuma_group_drop_customers(self, partner_ids, target_group_id=None,
+                                  source_group_id=None):
+        """Batch version of ``vuma_group_drop_customer`` for multi-card drags."""
+        self.check_access('write')
+        ids = []
+        for item in partner_ids or []:
+            try:
+                ids.append(int(item))
+            except (TypeError, ValueError):
+                continue
+        ids = list(dict.fromkeys(ids))
+        if not ids:
+            raise ValidationError(_('Select at least one customer to allocate.'))
+        Partner = self.env['res.partner']
+        partners = Partner.browse(ids).exists()
+        if not partners:
+            raise ValidationError(_('The selected customers were not found.'))
+        wrong = partners.filtered(lambda partner: partner.customer_rank <= 0)
+        if wrong:
+            raise ValidationError(_(
+                'Only customers can be allocated to a customer group: %s',
+                ', '.join(wrong.mapped('display_name'))))
+        target_group = None
+        if target_group_id:
+            target_group = self.browse(int(target_group_id)).exists()
+            if not target_group:
+                raise ValidationError(_('Target customer group not found.'))
+        source_group = None
+        if source_group_id:
+            source_group = self.browse(int(source_group_id)).exists()
+        if target_group:
+            commands = []
+            if source_group and source_group != target_group:
+                commands.append(Command.unlink(source_group.id))
+            commands.append(Command.link(target_group.id))
+            partners.write({'vuma_customer_group_ids': commands})
+            message = _(
+                '%(count)s customer(s) allocated to %(group)s.',
+                count=len(partners), group=target_group.name)
+        else:
+            partners.write({'vuma_customer_group_ids': [Command.clear()]})
+            message = _(
+                '%(count)s customer(s) removed from all customer groups.',
+                count=len(partners))
+        return {'ok': True, 'updated': len(partners), 'message': message}
+
+    @api.model
+    def vuma_board_quick_create(self, name):
+        self.check_access('create')
+        name = (name or '').strip()
+        if not name:
+            raise ValidationError(_('Enter a group name first.'))
+        existing = self.search([('name', '=ilike', name)], limit=1)
+        if existing:
+            return {
+                'id': existing.id,
+                'existing': True,
+                'message': _('%s already exists.', existing.name),
+            }
+        group = self.create({'name': name})
+        return {
+            'id': group.id,
+            'existing': False,
+            'message': _('Customer group %s created.', group.name),
+        }
 
 
 class VumaCustomerHistory(models.Model):
@@ -384,9 +597,27 @@ class ResPartner(models.Model):
             'customer': 'customer_rank',
             'supplier': 'supplier_rank',
         }.get(self.env.context.get('res_partner_search_mode'))
+        base_domain = Domain(domain or Domain.TRUE)
         if rank_field:
-            domain = Domain(rank_field, '>', 0) & Domain(domain or Domain.TRUE)
-        return super().name_search(name, domain, operator, limit)
+            base_domain = Domain(rank_field, '>', 0) & base_domain
+            domain = base_domain
+        result = super().name_search(name, domain, operator, limit)
+        # Debtor / account numbers are often typed instead of the customer
+        # name when capturing an order or invoice. Put matching account
+        # numbers first, then the normal name/email matches.
+        if not name:
+            return result
+        ref_matches = self.search(
+            base_domain & Domain('ref', operator, name),
+            limit=limit or 100,
+        )
+        if not ref_matches:
+            return result
+        ref_ids = set(ref_matches.ids)
+        combined = [
+            (partner.id, partner.display_name) for partner in ref_matches
+        ] + [item for item in result if item[0] not in ref_ids]
+        return combined[:limit] if limit else combined
 
     @api.depends_context('res_partner_search_mode', 'default_customer_rank')
     @api.depends('customer_rank')

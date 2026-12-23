@@ -51,6 +51,24 @@
                                We find the header row, suggest the column mapping from your saved
                                profiles, and show a live preview before anything is written.</p>
                         </div>
+                        <div class="vi-company-pick">
+                            <label class="vi-field" for="viCompanySelect">
+                                <span>Upload to company *</span>
+                                <select id="viCompanySelect" class="vi-select" required="required">
+                                    <t t-foreach="companies" t-as="c">
+                                        <option t-att-value="c.id"
+                                                t-att-selected="c == company or None">
+                                            <t t-out="c.name"/>
+                                        </option>
+                                    </t>
+                                </select>
+                            </label>
+                            <p class="vi-muted">
+                                Products, stock quantities and debtors in this
+                                file will be written to this company. Pick the
+                                company before uploading.
+                            </p>
+                        </div>
                         <div id="viDropzone" class="vi-dropzone" role="button" tabindex="0"
                              aria-label="Choose a spreadsheet file">
                             <svg class="vi-drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -78,6 +96,8 @@
                                             role="tab">Products</button>
                                     <button type="button" class="vi-tab" data-schema="debtor"
                                             role="tab">Debtors</button>
+                                    <button type="button" class="vi-tab" data-schema="creditor"
+                                            role="tab">Creditors</button>
                                 </div>
                                 <div class="vi-toolbar-right">
                                     <label class="vi-field">

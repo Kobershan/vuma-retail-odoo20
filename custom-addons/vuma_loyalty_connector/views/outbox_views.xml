@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_vuma_loyalty_outbox_list" model="ir.ui.view">
+        <field name="name">vuma.loyalty.outbox.list</field>
+        <field name="model">vuma.loyalty.outbox</field>
+        <field name="arch" type="xml">
+            <list string="Queued Loyalty Events" create="0" edit="0" delete="0">
+                <field name="created_at"/>
+                <field name="connection_id"/>
+                <field name="operation"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-warning="state == 'pending'"
+                       decoration-danger="state == 'failed'"/>
+                <field name="attempts"/>
+                <field name="next_attempt_at" optional="show"/>
+                <field name="processed_at" optional="show"/>
+                <field name="last_error" optional="show"/>
+                <button name="action_retry" type="object" string="Retry Now"
+                        class="btn-link" invisible="state == 'done'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vuma_loyalty_outbox_form" model="ir.ui.view">
+        <field name="name">vuma.loyalty.outbox.form</field>
+        <field name="model">vuma.loyalty.outbox</field>
+        <field name="arch" type="xml">
+            <form string="Queued Loyalty Event" create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_retry" type="object" string="Retry Now" class="btn-primary"
+                            invisible="state == 'done'"/>
+                    <button name="action_requeue" type="object" string="Requeue" class="btn-secondary"
+                            invisible="state != 'failed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="connection_id"/>
+                            <field name="operation"/>
+                            <field name="attempts"/>
+                            <field name="created_at"/>
+                        </group>
+                        <group>
+                            <field name="next_attempt_at"/>
+                            <field name="processed_at"/>
+                            <field name="last_error"/>
+                        </group>
+                    </group>
+                    <group string="Payload">
+                        <field name="payload" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_vuma_loyalty_outbox" model="ir.actions.act_window">
+        <field name="name">Queued Loyalty Events</field>
+        <field name="res_model">vuma.loyalty.outbox</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

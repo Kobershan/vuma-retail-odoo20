@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Supplier / Creditor tab: show every imported contact with its full
+         contact details (email, phone, work number, mobile, fax, job title
+         and notes). The fields are defined by this module, so the view is
+         kept here as well. -->
+    <record id="view_partner_form_vuma_creditor_contacts" model="ir.ui.view">
+        <field name="name">res.partner.form.vuma.creditor.contacts</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="vuma_retail_ops.view_partner_form_vuma_creditor"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='vuma_supplier']" position="inside">
+                <separator string="Supplier Contacts"/>
+                <div class="text-muted mb-2">
+                    Contacts captured from the supplier import (up to 15 per
+                    supplier), each with email, phone, work number, mobile,
+                    fax, job title and notes.
+                </div>
+                <field name="vuma_contact_ids" nolabel="1"
+                       context="{'default_type': 'contact'}">
+                    <list editable="bottom" default_order="id">
+                        <field name="name" required="1"/>
+                        <field name="function" string="Job Title"/>
+                        <field name="email" widget="email"/>
+                        <field name="phone" widget="phone"/>
+                        <field name="work_number" string="Work Number"/>
+                        <field name="mobile" widget="phone"/>
+                        <field name="fax"/>
+                        <field name="comment" string="Notes"/>
+                        <field name="vuma_company_id" string="Company"
+                               optional="hide"/>
+                    </list>
+                </field>
+            </xpath>
+        </field>
+    </record>
+</odoo>

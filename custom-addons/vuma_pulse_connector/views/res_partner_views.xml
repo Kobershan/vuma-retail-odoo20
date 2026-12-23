@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_vuma_pulse" model="ir.ui.view">
+        <field name="name">res.partner.form.vuma.pulse</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Vuma Pulse" name="vuma_pulse">
+                    <group>
+                        <group string="Shop ordering">
+                            <field name="vuma_pulse_enabled"/>
+                            <field name="vuma_pulse_payment_mode" invisible="not vuma_pulse_enabled"/>
+                            <field name="vuma_pulse_last_synced" readonly="1"/>
+                        </group>
+                        <group string="Customer login">
+                            <button name="action_vuma_pulse_credentials" type="object"
+                                    string="Create / Reset Shop Login" class="btn-primary"
+                                    invisible="not vuma_pulse_enabled"
+                                    groups="vuma_pulse_connector.group_vuma_pulse_connector_manager"/>
+                            <div class="text-muted" colspan="2">
+                                Tick <strong>Vuma Pulse Customer</strong> and run the connection sync to publish this customer.
+                                Their shop prices come from the pricelist assigned in the trading company.
+                                Payment mode controls whether they order Cash on Delivery or On Account.
+                            </div>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

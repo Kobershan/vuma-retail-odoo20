@@ -24,7 +24,7 @@ class VumaImportProfile(models.Model):
         string='Source system',
         help='ERP/POS the export comes from, e.g. Arch.')
     schema_type = fields.Selection(
-        [('product', 'Products'), ('debtor', 'Debtors')],
+        [('product', 'Products'), ('debtor', 'Debtors'), ('creditor', 'Creditors')],
         required=True, default='product')
     header_signature = fields.Text(
         string='Header signature',

@@ -1,6 +1,6 @@
 {
     "name": "Vuma Retail Operations",
-    "version": "2.6.0",
+    "version": "3.2.0",
     "category": "Sales/Retail",
     "summary": "Complete retail operations layer: procurement control, stock counts, "
                "POD and trips, debtor management, creditor claims and rebates, "
@@ -37,6 +37,8 @@ The operational control layer that sits on top of the existing Vuma addons:
   with mandatory email, account rating, customer groups, credit terms, a
   customer default discount and a combined invoice / credit note / payment
   history with a running balance;
+* drag-and-drop Supplier Groups mirroring Customer Groups (allocation wizard,
+  bulk list actions and the multi-select groups board);
 * a Customer Settings screen behind the Customer tab with the account's
   name, address, VAT number, trading times, contact details and a logo
   uploaded once and printed on that customer's invoices and statements;
@@ -103,10 +105,16 @@ The operational control layer that sits on top of the existing Vuma addons:
         "views/route_views.xml",
         "views/debtor_views.xml",
         "views/customer_views.xml",
+        "views/customer_group_allocate_views.xml",
+        "views/customer_group_board_views.xml",
+        "views/supplier_group_views.xml",
+        "views/supplier_group_allocate_views.xml",
+        "views/supplier_group_board_views.xml",
         "views/partner_lists_views.xml",
         "views/partner_domain_views.xml",
         "views/creditor_profile_views.xml",
         "views/creditor_views.xml",
+        "views/classification_views.xml",
         "views/accounting_views.xml",
         "views/cash_views.xml",
         "views/report_views.xml",
@@ -132,6 +140,9 @@ The operational control layer that sits on top of the existing Vuma addons:
             "vuma_retail_ops/static/src/js/vehicle_tracker.js",
             "vuma_retail_ops/static/src/xml/vehicle_tracker.xml",
             "vuma_retail_ops/static/src/scss/vehicle_tracker.scss",
+            "vuma_retail_ops/static/src/js/customer_group_board.js",
+            "vuma_retail_ops/static/src/xml/customer_group_board.xml",
+            "vuma_retail_ops/static/src/scss/customer_group_board.scss",
         ],
     },
     "post_init_hook": "post_init_hook",

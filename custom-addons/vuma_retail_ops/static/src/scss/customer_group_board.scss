@@ -1,0 +1,306 @@
+.o_vuma_groups_board {
+    padding: 16px 20px 28px;
+    background: #f4f7fb;
+    min-height: 100%;
+
+    .o_vgb_header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        margin-bottom: 12px;
+
+        h1 {
+            margin: 0 0 4px;
+            font-size: 1.55rem;
+            color: #0b2a4a;
+        }
+
+        p {
+            margin: 0;
+            color: #637083;
+            max-width: 760px;
+        }
+    }
+
+    .o_vgb_actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .o_vgb_search {
+        min-width: 280px;
+        max-width: 360px;
+    }
+
+    .o_vgb_status {
+        margin-bottom: 8px;
+        color: #0f8b8d;
+        font-weight: 600;
+    }
+
+    .o_vgb_loading {
+        padding: 40px 16px;
+        text-align: center;
+        color: #637083;
+    }
+
+    .o_vgb_summary {
+        color: #637083;
+        font-size: 0.9rem;
+        margin-bottom: 12px;
+    }
+
+    .o_vgb_summary_hint {
+        margin-left: 8px;
+        color: #935600;
+    }
+
+    .o_vgb_columns {
+        display: flex;
+        gap: 14px;
+        overflow-x: auto;
+        align-items: flex-start;
+        padding-bottom: 12px;
+    }
+
+    .o_vgb_column {
+        flex: 0 0 320px;
+        width: 320px;
+        max-height: calc(100vh - 230px);
+        display: flex;
+        flex-direction: column;
+        background: #e9eef5;
+        border: 2px dashed transparent;
+        border-radius: 12px;
+        overflow: hidden;
+        transition: border-color 0.12s ease, background 0.12s ease;
+
+        &--unassigned {
+            background: #eef1f5;
+        }
+
+        &--over {
+            border-color: #0f8b8d;
+            background: #e2f4f3;
+        }
+    }
+
+    .o_vgb_col_head {
+        padding: 12px 14px 10px;
+        background: rgba(255, 255, 255, 0.7);
+        border-bottom: 1px solid #d7e0ea;
+    }
+
+    .o_vgb_col_title {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+
+        h3 {
+            margin: 0;
+            font-size: 1rem;
+            font-weight: 750;
+            color: #0b2a4a;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    .o_vgb_count {
+        background: #0b2a4a;
+        color: #fff;
+        border-radius: 999px;
+        padding: 1px 9px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        flex-shrink: 0;
+    }
+
+    .o_vgb_col_meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+        font-size: 0.78rem;
+        color: #637083;
+    }
+
+    .o_vgb_col_desc {
+        margin-top: 4px;
+        font-size: 0.8rem;
+        color: #637083;
+        line-height: 1.3;
+    }
+
+    .o_vgb_cards {
+        padding: 10px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 90px;
+    }
+
+    .o_vgb_card {
+        background: #fff;
+        border: 1px solid #d7e0ea;
+        border-radius: 10px;
+        padding: 9px 11px;
+        cursor: grab;
+        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+        user-select: none;
+        transition: box-shadow 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
+
+        &:hover {
+            box-shadow: 0 3px 9px rgba(16, 24, 40, 0.12);
+        }
+
+        &:active {
+            cursor: grabbing;
+        }
+
+        &--dragging {
+            opacity: 0.4;
+            transform: scale(0.98);
+        }
+    }
+
+    .o_vgb_card_head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .o_vgb_card_name {
+        color: #17212b;
+        font-size: 0.92rem;
+        line-height: 1.25;
+        word-break: break-word;
+    }
+
+    .o_vgb_open {
+        border: 0;
+        background: transparent;
+        color: #637083;
+        padding: 0 2px;
+        cursor: pointer;
+        flex-shrink: 0;
+
+        &:hover {
+            color: #0f8b8d;
+        }
+    }
+
+    .o_vgb_ref {
+        display: inline-block;
+        margin-top: 3px;
+        padding: 1px 7px;
+        border-radius: 5px;
+        background: #eef2f6;
+        color: #344054;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.76rem;
+        font-weight: 700;
+    }
+
+    .o_vgb_meta {
+        margin-top: 4px;
+        color: #637083;
+        font-size: 0.78rem;
+        line-height: 1.3;
+    }
+
+    .o_vgb_more {
+        margin-top: 5px;
+        font-size: 0.74rem;
+        color: #637083;
+    }
+
+    .o_vgb_tag {
+        display: inline-block;
+        margin: 2px 3px 0 0;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: #e7f6f6;
+        color: #0b6365;
+        font-size: 0.72rem;
+        font-weight: 600;
+    }
+
+    .o_vgb_col_empty {
+        color: #8a97a8;
+        font-size: 0.82rem;
+        text-align: center;
+        padding: 14px 6px;
+        border: 1px dashed #c3cfdd;
+        border-radius: 8px;
+    }
+}
+
+// Multi-select and quick-create additions
+.o_vuma_groups_board {
+    .o_vgb_quick_create {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+
+        .o_input {
+            min-width: 200px;
+            max-width: 260px;
+        }
+    }
+
+    .o_vgb_selection {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 12px;
+        margin-bottom: 12px;
+        border-radius: 8px;
+        background: #fff;
+        border: 1px solid #d7e0ea;
+        color: #637083;
+        font-size: 0.86rem;
+
+        &--active {
+            background: #e2f4f3;
+            border-color: #0f8b8d;
+            color: #0b4f51;
+            font-weight: 600;
+        }
+    }
+
+    .o_vgb_selection_actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .o_vgb_card_select {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        min-width: 0;
+
+        .form-check-input {
+            margin-top: 2px;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+    }
+
+    .o_vgb_card--selected {
+        border-color: #0f8b8d;
+        box-shadow: 0 0 0 2px rgba(15, 139, 141, 0.18);
+        background: #f4fcfc;
+    }
+}

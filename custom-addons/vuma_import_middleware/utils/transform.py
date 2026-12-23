@@ -39,6 +39,45 @@ def similarity(left, right):
 FUZZY_THRESHOLD = 0.75
 PROFILE_COVERAGE = 0.6
 
+# Up to 15 contacts per supplier file.  Slot 1 reuses the existing
+# ``contact_person`` target; the remaining slots get ``contact_N_name`` and
+# every slot gets detail targets (email, phone, work number, mobile, fax,
+# job title and notes).
+MAX_CONTACTS = 15
+CONTACT_DETAIL_FIELDS = (
+    ('email', 'Email', 'string'),
+    ('phone', 'Phone', 'string'),
+    ('work_number', 'Work Number', 'string'),
+    ('mobile', 'Mobile', 'string'),
+    ('fax', 'Fax', 'string'),
+    ('position', 'Job Title', 'string'),
+    ('notes', 'Notes', 'text'),
+)
+
+
+def _contact_targets():
+    """Target definitions for contact slots 1..MAX_CONTACTS."""
+    targets = []
+    for slot in range(1, MAX_CONTACTS + 1):
+        if slot > 1:
+            targets.append({
+                'key': 'contact_%d_name' % slot,
+                'label': 'Contact %d Name' % slot,
+                'type': 'string', 'group': 'Contacts',
+                'help': 'Supplier contact %d, stored as a child contact '
+                        'partner.' % slot,
+            })
+        for suffix, label, field_type in CONTACT_DETAIL_FIELDS:
+            targets.append({
+                'key': 'contact_%d_%s' % (slot, suffix),
+                'label': 'Contact %d %s' % (slot, label),
+                'type': field_type, 'group': 'Contacts',
+                'help': 'Contact %d %s, stored on the child contact '
+                        'partner.' % (slot, label),
+            })
+    return targets
+
+
 # --------------------------------------------------------------------------- #
 # Target schema — the columns we actually have in Odoo
 # --------------------------------------------------------------------------- #
@@ -95,10 +134,11 @@ SCHEMAS = {
         {'key': 'weight', 'label': 'Weight', 'type': 'float', 'group': 'Details'},
     ],
     'debtor': [
-        {'key': 'customer_code', 'label': 'Customer Code', 'type': 'string',
+        {'key': 'customer_code', 'label': 'Debtor / Account Number', 'type': 'string',
          'group': 'Identity', 'key_field': True,
-         'help': 'Upsert key (Reference). When unmapped, partners are matched '
-                 'on an exact Business Name instead.'},
+         'help': 'Upsert key (Reference). Also used to quick-search the '
+                 'customer by account/debtor number. When unmapped, partners '
+                 'are matched on an exact Business Name instead.'},
         {'key': 'business_name', 'label': 'Business Name', 'type': 'string',
          'group': 'Identity', 'required': True, 'key_field': True},
         {'key': 'contact_person', 'label': 'Contact Person', 'type': 'string',
@@ -111,6 +151,16 @@ SCHEMAS = {
         {'key': 'street', 'label': 'Street', 'type': 'string', 'group': 'Address'},
         {'key': 'city', 'label': 'City', 'type': 'string', 'group': 'Address'},
         {'key': 'zip', 'label': 'Postal Code', 'type': 'string', 'group': 'Address'},
+        {'key': 'route_area', 'label': 'Region / Area / Zone', 'type': 'string',
+         'group': 'Route & Area',
+         'help': 'Customer region / route area (find-or-created). '
+                 'Region, Area, Zone, Group Name and Group from the file '
+                 'fall back in that order; area groups live here, not in '
+                 'Route or Customer Groups.'},
+        {'key': 'route', 'label': 'Route', 'type': 'string',
+         'group': 'Route & Area',
+         'help': 'Customer route (find-or-created inside the area). The route '
+                 'carries the team and default salesperson.'},
         {'key': 'current_balance', 'label': 'Current Balance', 'type': 'float',
          'group': 'Financial',
          'help': 'Stored as a reference figure (Imported Balance). The live '
@@ -122,13 +172,68 @@ SCHEMAS = {
          'help': 'Payment term is found by name or created with immediate terms.'},
         {'key': 'notes', 'label': 'Notes', 'type': 'text', 'group': 'Details'},
     ],
+    'creditor': [
+        {'key': 'supplier_code', 'label': 'Creditor / Supplier Code', 'type': 'string',
+         'group': 'Identity', 'key_field': True,
+         'help': 'Upsert key (Reference). When unmapped, suppliers are matched '
+                 'on an exact Business Name instead.'},
+        {'key': 'business_name', 'label': 'Business Name', 'type': 'string',
+         'group': 'Identity', 'required': True, 'key_field': True},
+        {'key': 'contact_person', 'label': 'Contact Person', 'type': 'string',
+         'group': 'Contact',
+         'help': 'Stored as the supplier\u2019s primary child contact '
+                 'partner (Contact 1). Additional contacts use the Contact '
+                 '2..%d targets.' % MAX_CONTACTS},
+        {'key': 'phone', 'label': 'Phone', 'type': 'string', 'group': 'Contact'},
+        {'key': 'mobile', 'label': 'Mobile', 'type': 'string', 'group': 'Contact'},
+        {'key': 'fax', 'label': 'Fax', 'type': 'string', 'group': 'Contact'},
+        {'key': 'email', 'label': 'Email', 'type': 'string', 'group': 'Contact'},
+        {'key': 'vat', 'label': 'VAT Number', 'type': 'string', 'group': 'Contact'},
+        {'key': 'creditor_group', 'label': 'Supplier Group', 'type': 'string',
+         'group': 'Classification',
+         'help': 'Supplier group (find-or-created in Supplier Groups). '
+                 'Group Name wins over Group when both columns exist.'},
+        {'key': 'supplier_type', 'label': 'Supplier Type', 'type': 'string',
+         'group': 'Classification',
+         'help': 'Direct Supplier or Buying Group. Values such as Direct, '
+                 'Supplier, Buying Group or Group are accepted.'},
+        {'key': 'street', 'label': 'Street', 'type': 'string', 'group': 'Address'},
+        {'key': 'city', 'label': 'City', 'type': 'string', 'group': 'Address'},
+        {'key': 'zip', 'label': 'Postal Code', 'type': 'string', 'group': 'Address'},
+        {'key': 'current_balance', 'label': 'Current Balance', 'type': 'float',
+         'group': 'Financial',
+         'help': 'Stored as a reference figure (Imported Balance). The live '
+                 'balance is calculated by accounting and cannot be written.'},
+        {'key': 'supplier_credit_limit', 'label': 'Credit Limit With Supplier',
+         'type': 'float', 'group': 'Financial',
+         'help': 'The credit limit the supplier extends to us.'},
+        {'key': 'currency', 'label': 'Currency', 'type': 'string',
+         'group': 'Financial',
+         'help': 'Sets the company-dependent Supplier Currency '
+                 '(property_purchase_currency_id) when the currency exists; '
+                 'the raw code is kept as Imported Currency.'},
+        {'key': 'exchange_rate', 'label': 'Exchange Rate', 'type': 'float',
+         'group': 'Financial',
+         'help': 'Reference exchange rate reported by the source system. '
+                 'Does not change accounting currency rates.'},
+        {'key': 'payment_terms', 'label': 'Payment Terms', 'type': 'string',
+         'group': 'Financial',
+         'help': 'Supplier payment term found by name or created with immediate terms.'},
+        {'key': 'notes', 'label': 'Notes', 'type': 'text', 'group': 'Details'},
+        {'key': 'pcn_sort', 'label': 'PCN Sort', 'type': 'string',
+         'group': 'Details',
+         'help': 'PCN sort value from the source export, kept for reference.'},
+    ],
 }
+
+# Supplier contact slots 1..15 (Contact 1 reuses ``contact_person``).
+SCHEMAS['creditor'].extend(_contact_targets())
 
 TARGETS_BY_KEY = {
     schema: {target['key']: target for target in targets}
     for schema, targets in SCHEMAS.items()
 }
-SCHEMA_LABELS = {'product': 'Products', 'debtor': 'Debtors'}
+SCHEMA_LABELS = {'product': 'Products', 'debtor': 'Debtors', 'creditor': 'Creditors'}
 
 # --------------------------------------------------------------------------- #
 # Default rules: normalised source header -> target key (the Arch export)
@@ -203,7 +308,23 @@ DEFAULT_RULES = {
         'customer code': 'customer_code',
         'account code': 'customer_code',
         'debtor number': 'customer_code',
+        'debtor no': 'customer_code',
+        'account no': 'customer_code',
+        'acc number': 'customer_code',
+        'acc no': 'customer_code',
         'code': 'customer_code',
+        'area': 'route_area',
+        'area name': 'route_area',
+        'zone': 'route_area',
+        'region': 'route_area',
+        'territory': 'route_area',
+        'route area': 'route_area',
+        'group name': 'route_area',
+        'group': 'route_area',
+        'route': 'route',
+        'route name': 'route',
+        'sales route': 'route',
+        'delivery route': 'route',
         'account name': 'business_name',
         'business name': 'business_name',
         'customer name': 'business_name',
@@ -259,7 +380,202 @@ DEFAULT_RULES = {
         'comment': 'notes',
         'remarks': 'notes',
     },
+    'creditor': {
+        'number': 'supplier_code',
+        'supplier number': 'supplier_code',
+        'supplier no': 'supplier_code',
+        'supplier code': 'supplier_code',
+        'creditor number': 'supplier_code',
+        'creditor no': 'supplier_code',
+        'creditor code': 'supplier_code',
+        'vendor number': 'supplier_code',
+        'vendor code': 'supplier_code',
+        'account number': 'supplier_code',
+        'account no': 'supplier_code',
+        'account code': 'supplier_code',
+        'code': 'supplier_code',
+        'supplier name': 'business_name',
+        'supplier': 'business_name',
+        'creditor name': 'business_name',
+        'creditor': 'business_name',
+        'vendor name': 'business_name',
+        'account name': 'business_name',
+        'business name': 'business_name',
+        'name': 'business_name',
+        'contact name': 'contact_person',
+        'contact person': 'contact_person',
+        'contact': 'contact_person',
+        'attention': 'contact_person',
+        'attn': 'contact_person',
+        'telephone no': 'phone',
+        'telephone': 'phone',
+        'telephone number': 'phone',
+        'phone': 'phone',
+        'phone number': 'phone',
+        'tel': 'phone',
+        'tel no': 'phone',
+        'mobile': 'mobile',
+        'mobile no': 'mobile',
+        'cell': 'mobile',
+        'cellphone': 'mobile',
+        'cell no': 'mobile',
+        'email': 'email',
+        'e mail': 'email',
+        'email address': 'email',
+        'vat': 'vat',
+        'vat no': 'vat',
+        'vat number': 'vat',
+        'tax no': 'vat',
+        'tax id': 'vat',
+        'gst no': 'vat',
+        'fax': 'fax',
+        'fax no': 'fax',
+        'fax number': 'fax',
+        'facsimile': 'fax',
+        'fax no.': 'fax',
+        'work number': 'work_number',
+        'work no': 'work_number',
+        'work phone': 'work_number',
+        'office number': 'work_number',
+        'office phone': 'work_number',
+        'currency': 'currency',
+        'currency code': 'currency',
+        'curr': 'currency',
+        'exchange rate': 'exchange_rate',
+        'exchange rate used': 'exchange_rate',
+        'exch rate': 'exchange_rate',
+        'group': 'creditor_group',
+        'group name': 'creditor_group',
+        'creditor group': 'creditor_group',
+        'creditor group name': 'creditor_group',
+        'supplier group': 'creditor_group',
+        'supplier group name': 'creditor_group',
+        'type': 'supplier_type',
+        'supplier type': 'supplier_type',
+        'creditor type': 'supplier_type',
+        'vendor type': 'supplier_type',
+        'pcn sort': 'pcn_sort',
+        'pcnsort': 'pcn_sort',
+        'pcn sorting': 'pcn_sort',
+        'pcn sort code': 'pcn_sort',
+        'total balance': 'current_balance',
+        'current balance': 'current_balance',
+        'balance': 'current_balance',
+        'opening balance': 'current_balance',
+        'amount owing': 'current_balance',
+        'credit limit': 'supplier_credit_limit',
+        'supplier credit limit': 'supplier_credit_limit',
+        'credit limit with supplier': 'supplier_credit_limit',
+        'terms': 'payment_terms',
+        'payment terms': 'payment_terms',
+        'payment term': 'payment_terms',
+        'street': 'street',
+        'address': 'street',
+        'address line 1': 'street',
+        'street address': 'street',
+        'city': 'city',
+        'town': 'city',
+        'zip': 'zip',
+        'postal code': 'zip',
+        'postcode': 'zip',
+        'notes': 'notes',
+        'note': 'notes',
+        'comments': 'notes',
+        'comment': 'notes',
+        'remarks': 'notes',
+    },
 }
+
+
+def _creditor_contact_rules():
+    """Default rules for Contact1..Contact15 and their detail columns.
+
+    Slot 1 reuses ``contact_person`` so the existing single-contact files
+    keep working; slots 2..15 map to ``contact_N_name``.  Every slot gets
+    email, phone, work number, mobile, fax, job title and notes targets.
+    """
+    rules = {}
+    detail_aliases = {
+        'email': ('email', 'e mail', 'email address', 'mail'),
+        'phone': ('phone', 'phone number', 'telephone', 'telephone no',
+                  'telephone number', 'tel', 'tel no', 'contact number'),
+        'work_number': ('work number', 'work no', 'work phone',
+                        'work telephone', 'work tel', 'office number',
+                        'office phone'),
+        'mobile': ('mobile', 'mobile no', 'mobile number', 'cell',
+                   'cell no', 'cellphone', 'cell phone', 'cell number'),
+        'fax': ('fax', 'fax no', 'fax number'),
+        'position': ('position', 'job title', 'title', 'designation',
+                     'role'),
+        'notes': ('notes', 'note', 'comments', 'comment', 'remarks'),
+    }
+    for slot in range(1, MAX_CONTACTS + 1):
+        name_target = 'contact_person' if slot == 1 \
+            else 'contact_%d_name' % slot
+        prefixes = ['contact%d' % slot, 'contact %d' % slot]
+        for prefix in prefixes:
+            rules[prefix] = name_target
+            rules[prefix + ' name'] = name_target
+            rules[prefix + ' person'] = name_target
+        for suffix, aliases in detail_aliases.items():
+            target = 'contact_%d_%s' % (slot, suffix)
+            for alias in aliases:
+                for prefix in prefixes:
+                    rules['%s %s' % (prefix, alias)] = target
+                compact = alias.replace(' ', '')
+                rules['%s%d' % (compact, slot)] = target
+                rules['%s %d' % (compact, slot)] = target
+    return rules
+
+
+DEFAULT_RULES['creditor'].update(_creditor_contact_rules())
+
+# Targets that may receive several source columns. Value resolution follows
+# SOURCE_PRIORITY (earlier header wins), so a file carrying Region, Group Name
+# and Group keeps Region when present and falls back to the group column only
+# when the higher-priority column is blank.  Creditor Group follows the same
+# fallback with Group Name taking precedence over Group.
+MULTI_SOURCE_TARGETS = frozenset({'route_area', 'creditor_group'})
+SOURCE_PRIORITY = {
+    'route_area': (
+        'region', 'area', 'area name', 'zone', 'territory', 'route area',
+        'group name', 'group',
+    ),
+    'creditor_group': (
+        'group name', 'supplier group name', 'creditor group name',
+        'creditor group', 'supplier group', 'group',
+    ),
+}
+
+
+def source_priority(target_key, header):
+    order = SOURCE_PRIORITY.get(target_key)
+    if not order:
+        return 0
+    norm = normalize(header)
+    try:
+        return order.index(norm)
+    except ValueError:
+        return len(order)
+
+
+def ordered_sources(headers, mapping):
+    """Return ``{target: [(priority, index, header), ...]}`` sorted by priority.
+
+    Most targets have one source column; region/area accepts Region, Group Name
+    and Group so the highest-priority non-empty cell can be used.
+    """
+    by_target = {}
+    for index, header in enumerate(headers):
+        target = mapping.get(header)
+        if not target:
+            continue
+        by_target.setdefault(target, []).append(
+            (source_priority(target, header), index, header))
+    for target in by_target:
+        by_target[target].sort()
+    return by_target
+
 
 # Anchors used to find the header row and to guess the data set.
 PRODUCT_ANCHORS = frozenset(DEFAULT_RULES['product']) | {
@@ -269,7 +585,10 @@ PRODUCT_ANCHORS = frozenset(DEFAULT_RULES['product']) | {
 DEBTOR_ANCHORS = frozenset(DEFAULT_RULES['debtor']) | {
     'debtor', 'account', 'telephone', 'customer', 'credit', 'balance',
 }
-ALL_ANCHORS = PRODUCT_ANCHORS | DEBTOR_ANCHORS
+CREDITOR_ANCHORS = frozenset(DEFAULT_RULES['creditor']) | {
+    'creditor', 'supplier', 'vendor', 'account', 'telephone', 'credit', 'balance',
+}
+ALL_ANCHORS = PRODUCT_ANCHORS | DEBTOR_ANCHORS | CREDITOR_ANCHORS
 
 # --------------------------------------------------------------------------- #
 # Value cleaning
@@ -405,15 +724,28 @@ def clean_value(field_type, value):
 
 
 def detect_schema(headers):
-    """Guess 'product' or 'debtor' from how many anchors each side has."""
+    """Guess 'product', 'debtor' or 'creditor' from the column names.
+
+    Debtor and creditor exports share many generic columns, so an explicit
+    supplier/creditor/vendor word carries extra weight.
+    """
     product_hits = 0
     debtor_hits = 0
+    creditor_hits = 0
     for header in headers:
         norm = normalize(header)
         if norm in PRODUCT_ANCHORS:
             product_hits += 1
         if norm in DEBTOR_ANCHORS:
             debtor_hits += 1
+        if norm in CREDITOR_ANCHORS:
+            creditor_hits += 1
+        if any(word in norm for word in ('supplier', 'creditor', 'vendor')):
+            creditor_hits += 3
+        if any(word in norm for word in ('debtor', 'customer')):
+            debtor_hits += 3
+    if creditor_hits > debtor_hits and creditor_hits > product_hits:
+        return 'creditor'
     return 'debtor' if debtor_hits > product_hits else 'product'
 
 
@@ -442,10 +774,15 @@ def auto_map(headers, schema_type, profile=None, target_keys=None):
     confidences = {}
     taken = set()
 
+    def allowed(target):
+        return target in target_keys_available and (
+            target in MULTI_SOURCE_TARGETS or target not in taken)
+
     def assign(header, target, via, score=None):
         mapping[header] = target
         confidences[header] = {'via': via, 'target': target, 'score': score}
-        taken.add(target)
+        if target not in MULTI_SOURCE_TARGETS:
+            taken.add(target)
 
     # 1) saved profile ---------------------------------------------------
     profile_lines = {}
@@ -462,7 +799,7 @@ def auto_map(headers, schema_type, profile=None, target_keys=None):
         norm = normalize(header)
         if norm in profile_lines:
             target = profile_lines[norm]
-            if target in target_keys_available and target not in taken:
+            if allowed(target):
                 assign(header, target, 'profile', 1.0)
             else:
                 confidences[header] = {'via': 'none', 'target': None}
@@ -475,7 +812,7 @@ def auto_map(headers, schema_type, profile=None, target_keys=None):
         if header in mapping or header in confidences:
             continue
         target = rules.get(normalize(header))
-        if target and target in target_keys_available and target not in taken:
+        if target and allowed(target):
             assign(header, target, 'rule', 1.0)
 
     # 3) exact label match ------------------------------------------------
@@ -484,7 +821,7 @@ def auto_map(headers, schema_type, profile=None, target_keys=None):
             continue
         norm = normalize(header)
         for target in targets:
-            if target['key'] in taken:
+            if not allowed(target['key']):
                 continue
             if norm and norm == label_norm[target['key']]:
                 assign(header, target['key'], 'exact', 1.0)
@@ -504,14 +841,14 @@ def auto_map(headers, schema_type, profile=None, target_keys=None):
         if len(norm) < 3:
             continue
         for phrase, target in phrases:
-            if target in taken:
+            if not allowed(target):
                 continue
             score = similarity(norm, phrase)
             if score >= FUZZY_THRESHOLD:
                 candidates.append((score, header, target))
     candidates.sort(key=lambda item: -item[0])   # stable: header order on ties
     for score, header, target in candidates:
-        if header in mapping or target in taken:
+        if header in mapping or not allowed(target):
             continue
         assign(header, target, 'fuzzy', round(score, 2))
 
@@ -566,10 +903,11 @@ def build_preview(schema_type, headers, rows, mapping):
         target for target in SCHEMAS.get(schema_type, SCHEMAS['product'])
         if target['key'] in set(mapping.values())
     ]
-    source_by_target = {}
-    for source, target in mapping.items():
-        if target and target not in source_by_target:
-            source_by_target[target] = source
+    by_target = ordered_sources(headers, mapping)
+    source_by_target = {
+        target: ' / '.join(header for _prio, _index, header in entries)
+        for target, entries in by_target.items()
+    }
     columns = [
         {'key': target['key'], 'label': target['label'],
          'source': source_by_target.get(target['key'], '')}
@@ -579,13 +917,15 @@ def build_preview(schema_type, headers, rows, mapping):
     out_rows = []
     for row in rows:
         values = {}
-        for index, header in enumerate(headers):
-            target = mapping.get(header)
-            if not target or target in values:
-                continue
+        for target, entries in by_target.items():
             definition = definitions.get(target)
-            raw = row[index] if index < len(row) else None
-            values[target] = clean_value(
-                definition['type'] if definition else 'string', raw)
+            if not definition:
+                continue
+            for _prio, index, _header in entries:
+                raw = row[index] if index < len(row) else None
+                cleaned = clean_value(definition['type'], raw)
+                if cleaned is not None:
+                    values[target] = cleaned
+                    break
         out_rows.append([values.get(target['key']) for target in targets])
     return {'columns': columns, 'rows': out_rows}

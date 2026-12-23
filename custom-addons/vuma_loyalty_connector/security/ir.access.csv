@@ -1,0 +1,6 @@
+id,name,model_id:id,group_id:id,operation,domain
+access_vuma_loyalty_connection_system,Vuma Loyalty connection system,model_vuma_loyalty_connection,vuma_loyalty_connector.group_vuma_loyalty_connector_manager,crud,
+access_vuma_loyalty_connection_user,Vuma Loyalty connection read,model_vuma_loyalty_connection,base.group_user,r,
+access_vuma_loyalty_outbox_system,Vuma Loyalty outbox system,model_vuma_loyalty_outbox,vuma_loyalty_connector.group_vuma_loyalty_connector_manager,crud,
+access_vuma_loyalty_outbox_user,Vuma Loyalty outbox read,model_vuma_loyalty_outbox,base.group_user,r,
+access_vuma_loyalty_redeem_wizard_user,Vuma Loyalty redeem wizard,model_vuma_loyalty_connector_redeem_wizard,base.group_user,crud,

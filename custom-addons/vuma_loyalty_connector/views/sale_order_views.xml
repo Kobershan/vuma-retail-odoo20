@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_form_vuma_loyalty_connector" model="ir.ui.view">
+        <field name="name">sale.order.form.vuma.loyalty.connector</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='order_details']" position="after">
+                <group name="vuma_loyalty" string="Vuma Loyalty" invisible="not vuma_loyalty_connection_id">
+                    <field name="vuma_loyalty_connection_id" readonly="1"/>
+                    <field name="vuma_loyalty_points_spent" readonly="1"/>
+                    <field name="vuma_loyalty_redemption_amount" widget="monetary" readonly="1"/>
+                    <field name="vuma_loyalty_points_earned" readonly="1"
+                           invisible="not vuma_loyalty_points_earned"/>
+                    <button name="action_vuma_loyalty_open_redeem_wizard" type="object"
+                            string="Redeem Points" class="btn-primary"
+                            invisible="state not in ('draft', 'sent') or not partner_id"/>
+                    <button name="action_vuma_loyalty_remove_points" type="object"
+                            string="Remove Points" class="btn-secondary"
+                            invisible="state not in ('draft', 'sent') or vuma_loyalty_points_spent &lt;= 0"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,454 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Regimes -->
+    <record id="view_data_regime_list" model="ir.ui.view">
+        <field name="name">vuma.data.regime.list</field>
+        <field name="model">vuma.data.regime</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="country_id"/>
+                <field name="sector"/>
+                <field name="regulator"/>
+                <field name="is_baseline"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_data_regime_form" model="ir.ui.view">
+        <field name="name">vuma.data.regime.form</field>
+        <field name="model">vuma.data.regime</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="code"/>
+                            <field name="country_id"/>
+                            <field name="sector"/>
+                        </group>
+                        <group>
+                            <field name="regulator"/>
+                            <field name="law_reference"/>
+                            <field name="version"/>
+                            <field name="effective_date"/>
+                            <field name="review_date"/>
+                            <field name="is_baseline"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                    <field name="summary"/>
+                    <notebook>
+                        <page string="Rules"><field name="rule_ids" readonly="1"/></page>
+                        <page string="Notes"><field name="notes"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_data_regime" model="ir.actions.act_window">
+        <field name="name">Data Regimes</field>
+        <field name="res_model">vuma.data.regime</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Categories -->
+    <record id="view_data_category_list" model="ir.ui.view">
+        <field name="name">vuma.data.category.list</field>
+        <field name="model">vuma.data.category</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="category_type"/>
+                <field name="special_personal_data"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_data_category_form" model="ir.ui.view">
+        <field name="name">vuma.data.category.form</field>
+        <field name="model">vuma.data.category</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="code"/>
+                            <field name="category_type"/>
+                        </group>
+                        <group>
+                            <field name="sequence"/>
+                            <field name="special_personal_data"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                    <field name="description"/>
+                    <field name="rule_ids"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_data_category" model="ir.actions.act_window">
+        <field name="name">Data Categories</field>
+        <field name="res_model">vuma.data.category</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Company profiles -->
+    <record id="view_compliance_profile_list" model="ir.ui.view">
+        <field name="name">vuma.company.compliance.profile.list</field>
+        <field name="model">vuma.company.compliance.profile</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="jurisdiction_id"/>
+                <field name="sector"/>
+                <field name="owner_id"/>
+                <field name="review_date"/>
+                <field name="active"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_compliance_profile_form" model="ir.ui.view">
+        <field name="name">vuma.company.compliance.profile.form</field>
+        <field name="model">vuma.company.compliance.profile</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_view_storage_audit" string="Storage Control Audit"
+                            type="object" class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id"/>
+                            <field name="jurisdiction_id"/>
+                            <field name="sector"/>
+                            <field name="owner_id"/>
+                        </group>
+                        <group>
+                            <field name="active"/>
+                            <field name="review_date"/>
+                        </group>
+                    </group>
+                    <field name="regime_ids" widget="many2many_tags"/>
+                    <field name="notes"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_compliance_profile" model="ir.actions.act_window">
+        <field name="name">Company Compliance Profiles</field>
+        <field name="res_model">vuma.company.compliance.profile</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Storage rules -->
+    <record id="view_storage_rule_list" model="ir.ui.view">
+        <field name="name">vuma.storage.rule.list</field>
+        <field name="model">vuma.storage.rule</field>
+        <field name="arch" type="xml">
+            <list decoration-success="state == 'approved'">
+                <field name="name"/>
+                <field name="regime_id"/>
+                <field name="data_category_id"/>
+                <field name="company_id"/>
+                <field name="target_model"/>
+                <field name="retention_days"/>
+                <field name="action"/>
+                <field name="encryption_level"/>
+                <field name="residency_region"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_storage_rule_form" model="ir.ui.view">
+        <field name="name">vuma.storage.rule.form</field>
+        <field name="model">vuma.storage.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_approve" string="Approve / Enforce" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_retire" string="Retire" type="object"
+                            class="btn-secondary" invisible="state != 'approved'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="regime_id"/>
+                            <field name="data_category_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="mandatory"/>
+                            <field name="priority"/>
+                        </group>
+                        <group>
+                            <field name="owner_id"/>
+                            <field name="effective_date"/>
+                            <field name="review_date"/>
+                            <field name="approved_by_id"/>
+                            <field name="approved_date"/>
+                        </group>
+                    </group>
+                    <group string="Scope">
+                        <group>
+                            <field name="target_model"/>
+                            <field name="date_field"/>
+                            <field name="trigger"/>
+                        </group>
+                        <group>
+                            <field name="retention_days"/>
+                            <field name="action"/>
+                            <field name="block_early_disposal"/>
+                        </group>
+                    </group>
+                    <group string="Storage Controls">
+                        <group>
+                            <field name="encryption_level"/>
+                            <field name="access_level"/>
+                            <field name="residency_region"/>
+                        </group>
+                        <group>
+                            <field name="immutable"/>
+                            <field name="backup_retention_days"/>
+                        </group>
+                    </group>
+                    <field name="notes"/>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_storage_rule" model="ir.actions.act_window">
+        <field name="name">Storage Rules</field>
+        <field name="res_model">vuma.storage.rule</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Legal holds -->
+    <record id="view_legal_hold_list" model="ir.ui.view">
+        <field name="name">vuma.legal.hold.list</field>
+        <field name="model">vuma.legal.hold</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state == 'active'">
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="scope"/>
+                <field name="partner_id"/>
+                <field name="category_id"/>
+                <field name="record_model"/>
+                <field name="record_id"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_legal_hold_form" model="ir.ui.view">
+        <field name="name">vuma.legal.hold.form</field>
+        <field name="model">vuma.legal.hold</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_release" string="Release Hold" type="object"
+                            class="btn-primary" invisible="state != 'active'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="scope"/>
+                            <field name="record_model" invisible="scope != 'record'"/>
+                            <field name="record_id" invisible="scope != 'record'"/>
+                            <field name="partner_id" invisible="scope != 'partner'"/>
+                            <field name="category_id" invisible="scope != 'category'"/>
+                        </group>
+                        <group>
+                            <field name="authority"/>
+                            <field name="case_reference"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="released_by_id"/>
+                            <field name="released_date"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="reason"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_legal_hold" model="ir.actions.act_window">
+        <field name="name">Legal Holds</field>
+        <field name="res_model">vuma.legal.hold</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Retention runs -->
+    <record id="view_retention_run_list" model="ir.ui.view">
+        <field name="name">vuma.retention.run.list</field>
+        <field name="model">vuma.retention.run</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="date"/>
+                <field name="candidate_count"/>
+                <field name="disposed_count"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_retention_run_form" model="ir.ui.view">
+        <field name="name">vuma.retention.run.form</field>
+        <field name="model">vuma.retention.run</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_scan" string="Scan Due Records" type="object"
+                            class="btn-primary" invisible="state not in ('draft','scanned')"/>
+                    <button name="action_approve" string="Approve Disposal" type="object"
+                            class="btn-primary" invisible="state != 'scanned'"/>
+                    <button name="action_execute" string="Execute Disposal" type="object"
+                            class="btn-primary" invisible="state != 'approved'"/>
+                    <button name="action_export" string="Export Evidence" type="object"
+                            class="btn-secondary" invisible="not line_ids"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            class="btn-secondary" invisible="state in ('completed','cancelled')"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="date"/>
+                        </group>
+                        <group>
+                            <field name="candidate_count"/>
+                            <field name="disposed_count"/>
+                            <field name="export_filename"/>
+                        </group>
+                    </group>
+                    <field name="line_ids" readonly="state not in ('scanned',)">
+                        <list>
+                            <field name="rule_id"/>
+                            <field name="category_id"/>
+                            <field name="record_model"/>
+                            <field name="record_id"/>
+                            <field name="record_name"/>
+                            <field name="record_date"/>
+                            <field name="retention_end_date"/>
+                            <field name="action"/>
+                            <field name="state" widget="badge"/>
+                            <field name="disposed_date"/>
+                            <field name="disposed_by_id"/>
+                            <field name="note"/>
+                        </list>
+                    </field>
+                    <group>
+                        <field name="export_file" filename="export_filename"
+                               invisible="not export_file"/>
+                        <field name="notes"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_retention_run" model="ir.actions.act_window">
+        <field name="name">Retention Runs</field>
+        <field name="res_model">vuma.retention.run</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- Storage audit wizard -->
+    <record id="view_storage_audit_form" model="ir.ui.view">
+        <field name="name">vuma.storage.audit.form</field>
+        <field name="model">vuma.storage.audit</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="company_id"/>
+                    <field name="gap_count"/>
+                </group>
+                <field name="line_ids" readonly="1">
+                    <list decoration-danger="not compliant">
+                        <field name="rule_id"/>
+                        <field name="category_id"/>
+                        <field name="requirement"/>
+                        <field name="configured"/>
+                        <field name="compliant"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_scan" string="Run Audit" type="object"
+                            class="btn-primary"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_storage_audit" model="ir.actions.act_window">
+        <field name="name">Storage Control Audit</field>
+        <field name="res_model">vuma.storage.audit</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- Company form: storage controls -->
+    <record id="view_company_data_governance" model="ir.ui.view">
+        <field name="name">res.company.data.governance</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Data Governance" name="data_governance">
+                    <group>
+                        <group>
+                            <field name="vuma_storage_region"/>
+                            <field name="vuma_encryption_at_rest"/>
+                        </group>
+                        <group>
+                            <field name="vuma_backup_immutable"/>
+                            <field name="vuma_backup_retention_days"/>
+                        </group>
+                    </group>
+                    <field name="vuma_compliance_profile_ids"/>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <menuitem id="menu_governance_root" name="Data Governance" sequence="92"/>
+    <menuitem id="menu_data_regimes" name="Data Regimes" parent="menu_governance_root"
+              action="action_data_regime" sequence="10"/>
+    <menuitem id="menu_data_categories" name="Data Categories" parent="menu_governance_root"
+              action="action_data_category" sequence="20"/>
+    <menuitem id="menu_compliance_profiles" name="Company Profiles" parent="menu_governance_root"
+              action="action_compliance_profile" sequence="30"/>
+    <menuitem id="menu_storage_rules" name="Storage Rules" parent="menu_governance_root"
+              action="action_storage_rule" sequence="40"/>
+    <menuitem id="menu_legal_holds" name="Legal Holds" parent="menu_governance_root"
+              action="action_legal_hold" sequence="50"/>
+    <menuitem id="menu_retention_runs" name="Retention Runs" parent="menu_governance_root"
+              action="action_retention_run" sequence="60"/>
+    <menuitem id="menu_storage_audit" name="Storage Control Audit" parent="menu_governance_root"
+              action="action_storage_audit" sequence="70"/>
+</odoo>

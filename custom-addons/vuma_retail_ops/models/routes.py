@@ -46,6 +46,174 @@ def vuma_partner_contact(partner):
     return name, phone
 
 
+class VumaRouteArea(models.Model):
+    """Geographic area / zone used to group customers and delivery routes.
+
+    Customer Groups (``vuma.customer.group``) remain account groups such as
+    multi-store customers or buying groups. Areas and Routes are for splitting
+    the customer base geographically and assigning a team to a route once.
+    """
+    _name = 'vuma.route.area'
+    _description = 'Customer Area / Zone'
+    _order = 'sequence, name, id'
+
+    name = fields.Char(string='Area / Zone', required=True)
+    code = fields.Char(string='Area Code', index=True)
+    town = fields.Char(
+        string='Main Town / City',
+        help='Optional main town for this area; used when loading route plans.')
+    sequence = fields.Integer(default=10)
+    active = fields.Boolean(default=True)
+    description = fields.Text(string='Notes')
+    route_ids = fields.One2many('vuma.route', 'area_id', string='Routes')
+    route_count = fields.Integer(string='Routes', compute='_compute_counts')
+    partner_count = fields.Integer(string='Customers', compute='_compute_counts')
+
+    @api.constrains('name', 'code')
+    def _check_area_unique(self):
+        for area in self:
+            duplicate = self.search([
+                ('id', '!=', area.id),
+                ('name', '=ilike', area.name),
+            ], limit=1)
+            if duplicate:
+                raise ValidationError(_(
+                    'An area called "%s" already exists.', area.name))
+            if area.code:
+                duplicate_code = self.search([
+                    ('id', '!=', area.id),
+                    ('code', '=ilike', area.code),
+                ], limit=1)
+                if duplicate_code:
+                    raise ValidationError(_(
+                        'The area code "%s" is already in use.', area.code))
+
+    def _compute_counts(self):
+        for area in self:
+            area.route_count = len(area.route_ids)
+            area.partner_count = self.env['res.partner'].search_count([
+                ('vuma_area_id', '=', area.id),
+            ])
+
+    def action_view_customers(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Customers in %s', self.name),
+            'res_model': 'res.partner',
+            'view_mode': 'list,form',
+            'domain': [('vuma_area_id', '=', self.id), ('customer_rank', '>', 0)],
+            'context': {'res_partner_search_mode': 'customer'},
+        }
+
+
+class VumaRoute(models.Model):
+    """A customer route inside an area, with the team that services it.
+
+    Assigning a customer to this route copies the route's team and default
+    salesperson onto the customer, so the team is maintained on the route
+    instead of being re-entered on every customer.
+    """
+    _name = 'vuma.route'
+    _description = 'Customer Route'
+    _order = 'area_id, sequence, name, id'
+
+    name = fields.Char(string='Route Name', required=True)
+    code = fields.Char(string='Route Code', index=True)
+    area_id = fields.Many2one(
+        'vuma.route.area', string='Area / Zone', required=True, index=True,
+        ondelete='restrict')
+    company_id = fields.Many2one(
+        'res.company', string='Company', default=lambda self: self.env.company,
+        index=True,
+        help='Leave empty to share this route across companies.')
+    team_id = fields.Many2one(
+        'crm.team', string='Route Team',
+        help='The sales/service team responsible for customers on this route.')
+    user_id = fields.Many2one(
+        'res.users', string='Route Salesperson / Rep',
+        help='Optional default representative for the route. When empty, the '
+             'route team leader is used if one is set. Customers on the route '
+             'inherit this representative automatically.')
+    sequence = fields.Integer(default=10)
+    active = fields.Boolean(default=True)
+    notes = fields.Text(string='Notes')
+    partner_ids = fields.One2many(
+        'res.partner', 'vuma_route_id', string='Customers')
+    partner_count = fields.Integer(string='Customers', compute='_compute_counts')
+
+    @api.depends('partner_ids')
+    def _compute_counts(self):
+        for route in self:
+            route.partner_count = len(route.partner_ids)
+
+    @api.constrains('name', 'area_id', 'company_id')
+    def _check_route_unique(self):
+        for route in self:
+            duplicate = self.search([
+                ('id', '!=', route.id),
+                ('area_id', '=', route.area_id.id),
+                ('name', '=ilike', route.name),
+                ('company_id', '=', route.company_id.id or False),
+            ], limit=1)
+            if duplicate:
+                raise ValidationError(_(
+                    'Route "%(route)s" already exists in area "%(area)s".',
+                    route=route.name, area=route.area_id.name))
+            if route.code:
+                duplicate_code = self.search([
+                    ('id', '!=', route.id),
+                    ('code', '=ilike', route.code),
+                ], limit=1)
+                if duplicate_code:
+                    raise ValidationError(_(
+                        'The route code "%s" is already in use.', route.code))
+
+    def _vuma_effective_user(self):
+        self.ensure_one()
+        return self.user_id or (self.team_id.user_id if self.team_id else False)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get('team_id') and not vals.get('user_id'):
+                team = self.env['crm.team'].browse(vals['team_id'])
+                if team.user_id:
+                    vals['user_id'] = team.user_id.id
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if 'team_id' in vals and 'user_id' not in vals:
+            team = self.env['crm.team'].browse(vals.get('team_id') or [])
+            if team and team.user_id:
+                vals['user_id'] = team.user_id.id
+        res = super().write(vals)
+        if {'team_id', 'user_id'} & set(vals):
+            for route in self:
+                effective_user = route._vuma_effective_user()
+                partner_vals = {'vuma_team_id': route.team_id.id or False}
+                if effective_user:
+                    partner_vals['user_id'] = effective_user.id
+                route.partner_ids.write(partner_vals)
+        return res
+
+    @api.onchange('team_id')
+    def _onchange_team_id(self):
+        if self.team_id and not self.user_id and self.team_id.user_id:
+            self.user_id = self.team_id.user_id
+
+    def action_view_customers(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Customers on %s', self.name),
+            'res_model': 'res.partner',
+            'view_mode': 'list,form',
+            'domain': [('vuma_route_id', '=', self.id)],
+            'context': {'res_partner_search_mode': 'customer'},
+        }
+
+
 class ResPartnerRouteLocation(models.Model):
     _inherit = 'res.partner'
 
@@ -55,6 +223,88 @@ class ResPartnerRouteLocation(models.Model):
     vuma_route_longitude = fields.Float(
         string='Route Longitude', digits=(10, 7),
         help='Optional GPS longitude for route planning and map navigation.')
+    vuma_route_id = fields.Many2one(
+        'vuma.route', string='Route', index=True, ondelete='set null',
+        tracking=False,
+        help='Assign the customer to a route. The route area, team and '
+             'default salesperson are then applied automatically.')
+    vuma_area_id = fields.Many2one(
+        'vuma.route.area', string='Area / Zone', index=True, ondelete='set null',
+        help='Geographic area/zone. Filled automatically from the route.')
+    vuma_team_id = fields.Many2one(
+        'crm.team', string='Route Team', readonly=True, copy=False,
+        help='Sales/service team inherited from the customer route.')
+    vuma_route_team_name = fields.Char(
+        string='Route Team', related='vuma_team_id.name', readonly=True)
+    vuma_route_user_name = fields.Char(
+        string='Route Salesperson / Rep', related='user_id.name', readonly=True)
+    vuma_company_id = fields.Many2one(
+        'res.company', string='Company', index=True, ondelete='set null',
+        tracking=False,
+        help='Reference company this debtor / creditor was uploaded under '
+             '(for example Trade Rite or Siyaya DC). The account stays '
+             'shared across both trading companies so mixed baskets and '
+             'consolidated statements still work.')
+
+    def _vuma_apply_route_vals(self, vals):
+        """Copy area, team and salesperson from the chosen route."""
+        if 'vuma_route_id' not in vals:
+            return vals
+        route_id = vals.get('vuma_route_id')
+        if route_id:
+            route = self.env['vuma.route'].browse(route_id)
+            vals['vuma_area_id'] = route.area_id.id
+            vals['vuma_team_id'] = route.team_id.id or False
+            effective_user = route._vuma_effective_user()
+            if effective_user:
+                vals['user_id'] = effective_user.id
+        else:
+            vals['vuma_area_id'] = False
+            vals['vuma_team_id'] = False
+        return vals
+
+    @api.onchange('vuma_route_id')
+    def _onchange_vuma_route_id(self):
+        if self.vuma_route_id:
+            self.vuma_area_id = self.vuma_route_id.area_id
+            self.vuma_team_id = self.vuma_route_id.team_id
+            effective_user = self.vuma_route_id._vuma_effective_user()
+            if effective_user:
+                self.user_id = effective_user
+        else:
+            self.vuma_area_id = False
+            self.vuma_team_id = False
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        prepared = []
+        for raw_vals in vals_list:
+            vals = dict(raw_vals)
+            if 'vuma_route_id' in vals:
+                vals = self._vuma_apply_route_vals(vals)
+            else:
+                # Team on a customer belongs to its route; do not let an
+                # arbitrary import value detach it silently.
+                vals.pop('vuma_team_id', None)
+            prepared.append(vals)
+        return super().create(prepared)
+
+    def write(self, vals):
+        vals = dict(vals)
+        if 'vuma_route_id' in vals:
+            vals = self._vuma_apply_route_vals(vals)
+        return super().write(vals)
+
+
+class SaleOrder(models.Model):
+    _inherit = 'sale.order'
+
+    @api.depends('user_id', 'partner_id.vuma_team_id')
+    def _compute_team_id(self):
+        super()._compute_team_id()
+        for order in self:
+            if order.partner_id.vuma_team_id:
+                order.team_id = order.partner_id.vuma_team_id
 
 
 class VumaRoutePlan(models.Model):
@@ -80,9 +330,18 @@ class VumaRoutePlan(models.Model):
         [('rep', 'Sales Representative'), ('driver', 'Driver')],
         string='Role', default='rep', required=True)
     vehicle = fields.Char(string='Vehicle')
+    route_id = fields.Many2one(
+        'vuma.route', string='Area Route', index=True,
+        domain="[('company_id', 'in', [company_id, False])]",
+        help='Pick a master route to load its customers and area. When empty, '
+             'Load Customers falls back to matching the town text.')
+    area_id = fields.Many2one(
+        'vuma.route.area', string='Area / Zone', related='route_id.area_id',
+        store=True, readonly=True)
     town = fields.Char(
         string='Town / Area',
-        help='Used by Load Customers to pull matching customers into the route.')
+        help='Used by Load Customers to pull matching customers into the route '
+             'when no Area Route is selected.')
     state = fields.Selection(
         [('draft', 'Draft'), ('planned', 'Planned'),
          ('in_progress', 'In Progress'), ('completed', 'Completed'),
@@ -109,6 +368,11 @@ class VumaRoutePlan(models.Model):
                 vals['name'] = self.env['ir.sequence'].next_by_code(
                     'vuma.route.plan') or _('New')
         return super().create(vals_list)
+
+    @api.onchange('route_id')
+    def _onchange_route_id(self):
+        if self.route_id:
+            self.town = self.route_id.area_id.name or self.route_id.name
 
     @api.depends('stop_ids.state')
     def _compute_progress(self):
@@ -160,7 +424,9 @@ class VumaRoutePlan(models.Model):
                 '|', ('company_id', '=', False),
                 ('company_id', '=', plan.company_id.id),
             ]
-            if plan.town:
+            if plan.route_id:
+                domain.append(('vuma_route_id', '=', plan.route_id.id))
+            elif plan.town:
                 domain.append(('city', 'ilike', plan.town))
             partners = self.env['res.partner'].search(
                 domain, order='city, name, id', limit=100)
